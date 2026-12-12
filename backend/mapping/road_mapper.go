@@ -66,7 +66,7 @@ func BuildNetwork(response overpass.Response, options BuildOptions) (*graph.Netw
 
 			// Parse the OSM oneway tag to determine which direction(s) are legal.
 			// Tag reference: https://wiki.openstreetmap.org/wiki/Key:oneway
-			onewayTag, _ := way.Tag("oneway")
+			onewayTag := effectiveOnewayTag(way)
 
 			if !isReverseOnlyOneWay(onewayTag) {
 				forwardEdge := graph.Edge{
@@ -87,6 +87,7 @@ func BuildNetwork(response overpass.Response, options BuildOptions) (*graph.Netw
 			//   oneway=-1/reverse   → backward edge only (reverse-only way)
 			//   oneway=no/0/false   → backward edge (explicitly bidirectional)
 			//   no oneway tag       → backward edge iff AssumeBidirectional=true
+			//   (roundabouts and motorways never reach this case: see effectiveOnewayTag)
 			shouldAddBackward := !isForwardOnlyOneWay(onewayTag) &&
 				(isReverseOnlyOneWay(onewayTag) ||
 					isExplicitlyBidirectional(onewayTag) ||
@@ -108,6 +109,23 @@ func BuildNetwork(response overpass.Response, options BuildOptions) (*graph.Netw
 	}
 
 	return net, stats, nil
+}
+
+// effectiveOnewayTag returns the way's oneway tag, or "yes" when the tag is
+// absent but OSM implies one-way travel: roundabouts (junction=roundabout or
+// junction=circular) and motorways (highway=motorway). Without this, an
+// untagged roundabout would get a backward edge under AssumeBidirectional and
+// routes could go the wrong way around it. An explicit oneway tag always wins.
+func effectiveOnewayTag(way overpass.Element) string {
+	if onewayTag, tagged := way.Tag("oneway"); tagged {
+		return onewayTag
+	}
+	junction, _ := way.Tag("junction")
+	highway, _ := way.Tag("highway")
+	if junction == "roundabout" || junction == "circular" || highway == "motorway" {
+		return "yes"
+	}
+	return ""
 }
 
 // isForwardOnlyOneWay reports whether the OSM oneway tag value restricts travel
