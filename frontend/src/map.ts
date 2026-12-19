@@ -17,6 +17,18 @@ export interface RetreatOptions {
   pathCoords: Coord[];
 }
 
+// buildEndpointPopup returns popup content showing a bold label above an
+// address. The address is inserted as a text node, never as HTML: it can come
+// from Nominatim place names, which anyone can edit in OpenStreetMap, and
+// Leaflet renders string popup content as HTML.
+function buildEndpointPopup(label: string, address: string): HTMLElement {
+  const container = document.createElement('div');
+  const labelElement = document.createElement('strong');
+  labelElement.textContent = label;
+  container.append(labelElement, document.createElement('br'), document.createTextNode(address));
+  return container;
+}
+
 export class MapController {
   private readonly map: L.Map;
   private readonly markerGroup:       L.LayerGroup;
@@ -191,10 +203,10 @@ export class MapController {
   placeMarkers(route: RouteResponse, originAddress: string, destinationAddress: string): void {
     this.markerGroup.clearLayers();
     L.marker([route.origin_coord.lat, route.origin_coord.lon])
-      .bindPopup('<strong>Origin</strong><br>' + originAddress)
+      .bindPopup(buildEndpointPopup('Origin', originAddress))
       .addTo(this.markerGroup);
     L.marker([route.destination_coord.lat, route.destination_coord.lon])
-      .bindPopup('<strong>Destination</strong><br>' + destinationAddress)
+      .bindPopup(buildEndpointPopup('Destination', destinationAddress))
       .addTo(this.markerGroup);
   }
 
