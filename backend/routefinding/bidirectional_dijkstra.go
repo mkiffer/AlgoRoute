@@ -17,6 +17,10 @@ import (
 // directional search. The animation makes this visible: two expanding rings
 // grow toward each other and stop when they meet in the middle.
 func BidirectionalDijkstra(net *graph.Network, start, goal graph.NodeID) (RouteResult, error) {
+	if err := requireEndpointsInNetwork("bidijkstra", net, start, goal); err != nil {
+		return RouteResult{}, err
+	}
+
 	if start == goal {
 		return RouteResult{
 			Path:         []graph.NodeID{start},
