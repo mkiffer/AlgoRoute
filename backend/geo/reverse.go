@@ -55,7 +55,7 @@ func ReverseGeocodeWithBaseURL(coord Coord, baseURL string) (string, error) {
 		return "", fmt.Errorf("build reverse geocode request: %w", err)
 	}
 	// Nominatim requires a meaningful User-Agent identifying the application.
-	req.Header.Set("User-Agent", "AlgoRoute/1.0 (https://github.com/algoroute)")
+	req.Header.Set("User-Agent", UserAgent)
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
