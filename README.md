@@ -6,7 +6,7 @@ addresses (or click two points on the map), pick an algorithm, and watch
 Dijkstra, A\*, Greedy Best-First or Bidirectional Dijkstra fan out across the
 streets before the final route is drawn.
 
-<!-- SCREENSHOT: hero — a finished route drawn on the map -->
+![A finished 6.54 km A* route from Glenhuntly Rd, Elsternwick to Chapel St, South Yarra, drawn on the map](docs/screenshots/route.webp)
 
 ## Features
 
@@ -26,7 +26,26 @@ streets before the final route is drawn.
 
 ## Screenshots
 
-<!-- SCREENSHOTS: algorithm comparison, autocomplete, click-to-place -->
+### Dijkstra vs A\*
+
+The same trip, with the explored nodes shown. Both find the same 6.54 km route,
+but Dijkstra explores 15,799 nodes and A\* only 5,941. The map zooms to fit the
+explored area, so the two views are at different scales.
+
+| Dijkstra | A\* |
+|---|---|
+| ![Dijkstra's explored nodes spreading in all directions around the origin](docs/screenshots/explored-dijkstra.webp) | ![A*'s explored nodes concentrated between the origin and the destination](docs/screenshots/explored-astar.webp) |
+
+### Address autocomplete
+
+![Five address suggestions listed under the Origin field for "Lygon Street"](docs/screenshots/autocomplete.webp)
+
+### Click-to-place
+
+Click the map to set the origin (green) and again to set the destination (red).
+The addresses are filled in and the route is found automatically.
+
+![A 7.30 km A* route between two clicked points in Prahran and Collingwood](docs/screenshots/click-to-place.webp)
 
 ## Algorithms
 
