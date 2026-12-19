@@ -21,7 +21,12 @@ const maxResponseBytes = 10 << 20 // 10 MB
 // driveableHighwayTypes is the set of OSM highway tag values that represent
 // roads a car can legally drive on. Footways, cycleways, and service roads
 // are excluded to keep the graph focused on driveable routes.
-const driveableHighwayTypes = `motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street`
+//
+// The *_link values are ramps and slip roads. OSM maps them as separate ways,
+// so leaving them out would disconnect motorways and trunks from every other
+// road and the router could never enter or leave them.
+const driveableHighwayTypes = `motorway|motorway_link|trunk|trunk_link|primary|primary_link|` +
+	`secondary|secondary_link|tertiary|tertiary_link|residential|unclassified|living_street`
 
 // overpassHTTPClient is used for all Overpass API requests. The 30-second
 // timeout handles large bounding boxes that can return several MB of data;
