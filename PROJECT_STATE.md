@@ -8,7 +8,7 @@
 | Component | Status | Notes |
 |-----------|--------|-------|
 | Graph core (`graph/`) | Complete | 5 passing tests (network + NearestNode snap) |
-| OSM API client (`api/overpass/`) | Complete | 6 passing tests (client + BuildOverpassQuery/FetchFromAPIWithBaseURL + oversized response rejection) |
+| OSM API client (`api/overpass/`) | Complete | 7 passing tests (client + BuildOverpassQuery/FetchFromAPIWithBaseURL + oversized response rejection + User-Agent header) |
 | Network cache (`services/network_cache.go`) | Complete | 2 passing tests (same-bbox cache hit; different-bbox fetches separately) |
 | Data mapping (`mapping/`) | Complete | 5 passing tests (smoke + 4 oneway) |
 | Geo utilities (`geo/`) | Complete | 19 passing tests (DistanceMeters, BBox, Geocode/NominatimURL, ReverseGeocode) |
@@ -25,7 +25,7 @@
 | Click-to-place routing (`main.ts`) | Complete | 2-click state machine, drag-to-reroute, 3rd-click reset, typed-input clears click state |
 | Frontend (`frontend/`) | Complete | 54 TypeScript tests — api (8), config (16), map (12), autocomplete (8), ui (10) |
 
-**Total: 70 Go + 54 TypeScript = 124 tests passing** (`go test ./...` from `backend/`; `npm test` from `frontend/`)
+**Total: 71 Go + 54 TypeScript = 125 tests passing** (`go test ./...` from `backend/`; `npm test` from `frontend/`)
 
 ## Known Issues
 

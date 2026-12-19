@@ -72,7 +72,7 @@ func SuggestWithBaseURL(query, baseURL string) ([]SuggestResult, error) {
 	}
 	// Nominatim requires a meaningful User-Agent identifying the application.
 	// Requests without one are rate-limited more aggressively.
-	req.Header.Set("User-Agent", "AlgoRoute/1.0 (https://github.com/algoroute)")
+	req.Header.Set("User-Agent", UserAgent)
 
 	response, err := httpClient.Do(req)
 	if err != nil {

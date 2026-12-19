@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"algoroute/geo"
@@ -65,7 +66,17 @@ func FetchFromAPI(bbox geo.BBox) (Response, error) {
 func FetchFromAPIWithBaseURL(bbox geo.BBox, baseURL string) (Response, error) {
 	query := BuildOverpassQuery(bbox)
 
-	resp, err := overpassHTTPClient.PostForm(baseURL, url.Values{"data": {query}})
+	form := url.Values{"data": {query}}
+	req, err := http.NewRequest(http.MethodPost, baseURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return Response{}, fmt.Errorf("build overpass request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// Overpass rejects Go's default User-Agent with HTTP 406, so every request
+	// identifies the application with the shared AlgoRoute User-Agent.
+	req.Header.Set("User-Agent", geo.UserAgent)
+
+	resp, err := overpassHTTPClient.Do(req)
 	if err != nil {
 		return Response{}, fmt.Errorf("overpass HTTP request: %w", err)
 	}
