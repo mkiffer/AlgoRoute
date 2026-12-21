@@ -509,3 +509,19 @@ describe('showVisitedNodes', () => {
     expect(L.polyline).toHaveBeenCalled();
   });
 });
+
+// Leaflet repeats the world sideways, so panning past the antimeridian yields
+// longitudes such as 504.95 for Melbourne. Geocoding finds nothing there.
+describe('MapController on repeated copies of the world', () => {
+  it('reports clicks with a real-world longitude', async () => {
+    const { MapController } = await import('./map');
+    const handleClick = vi.fn();
+    new MapController('map').onMapClick(handleClick);
+
+    mapOnHandlers['click']!({ latlng: { lat: -37.81378, lng: 504.95752 } });
+
+    expect(handleClick, 'one full turn must be removed').toHaveBeenCalledOnce();
+    expect(handleClick.mock.calls[0]![0].lat).toBe(-37.81378);
+    expect(handleClick.mock.calls[0]![0].lon).toBeCloseTo(144.95752, 6);
+  });
+});

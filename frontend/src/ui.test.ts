@@ -5,6 +5,7 @@ import {
   showToggleVisitedButton,
   updateToggleVisitedButtonLabel,
   updateLegend,
+  showExportButton,
 } from './ui';
 
 // Each test gets a fresh DOM that mirrors the elements in src/index.html.
@@ -13,6 +14,7 @@ function setupDOM() {
     <div id="status-message"></div>
     <button id="skip-button" style="display:none"></button>
     <button id="toggle-visited-button" style="display:none">Show explored nodes</button>
+    <button id="export-button" style="display:none"></button>
     <div id="legend"></div>
     <span id="legend-visited-swatch"></span>
     <span id="legend-visited-label"></span>
@@ -106,5 +108,25 @@ describe('updateLegend', () => {
 
     const label = document.getElementById('legend-visited-label')!;
     expect(label.textContent).toBe('A* explored nodes');
+  });
+
+  // Greedy and Bidirectional were previously mislabelled as Dijkstra.
+  it.each([
+    ['greedy', 'Greedy Best-First explored nodes'],
+    ['bidijkstra', 'Bidirectional Dijkstra explored nodes'],
+  ])('names the %s algorithm correctly', (algorithm, expected) => {
+    updateLegend(algorithm, '#10b981');
+
+    expect(document.getElementById('legend-visited-label')!.textContent).toBe(expected);
+  });
+});
+
+describe('showExportButton', () => {
+  beforeEach(setupDOM);
+
+  it.each([[true, 'block'], [false, 'none']])('when visible is %s sets display to %s', (visible, display) => {
+    showExportButton(visible);
+
+    expect(document.getElementById('export-button')!.style.display).toBe(display);
   });
 });

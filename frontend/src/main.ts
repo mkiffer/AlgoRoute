@@ -14,9 +14,11 @@ import { AnimationController } from './animation';
 import { setupAutocomplete }   from './autocomplete';
 import { fetchRoute, fetchReverseGeocode } from './api';
 import * as ui                 from './ui';
-import { ALGORITHM_COLOUR, MAX_CLICK_RADIUS_METERS } from './config';
+import { createExportDialog }  from './export';
+import { ALGORITHM_COLOUR, DEFAULT_MAP_STYLE, MAX_CLICK_RADIUS_METERS } from './config';
+import { LiveStatus }          from './liveStatus';
 import { haversineMeters }     from './geo';
-import type { RouteResponse, AnimationSpeed, MapStyle, Coord } from './types';
+import type { RouteResponse, Algorithm, AnimationSpeed, MapStyle, Coord } from './types';
 
 // ---------------------------------------------------------------------------
 // Subsystem initialisation
@@ -28,6 +30,12 @@ const animCtrl = new AnimationController(mapCtrl, {
   onProgress: (msg) => ui.showStatus(msg),
   onComplete:  finalizeRoute,
 });
+
+const exportDialog = createExportDialog();
+
+// The map opens in the default style, so the menu must say so: video exports
+// use the menu's value.
+(document.getElementById('map-style-select') as HTMLSelectElement).value = DEFAULT_MAP_STYLE;
 
 setupAutocomplete(
   document.getElementById('origin-input') as HTMLInputElement,
@@ -46,6 +54,7 @@ setupAutocomplete(
 document.getElementById('find-route-button')!.addEventListener('click', findRoute);
 document.getElementById('skip-button')!.addEventListener('click', () => animCtrl.skip());
 document.getElementById('toggle-visited-button')!.addEventListener('click', toggleVisitedNodes);
+document.getElementById('export-button')!.addEventListener('click', openExportDialog);
 document.getElementById('map-style-select')!.addEventListener('change', (e) => {
   mapCtrl.setTileLayer((e.target as HTMLSelectElement).value as MapStyle);
 });
@@ -66,8 +75,12 @@ mapCtrl.onMapClick(handleMapClick);
 // ---------------------------------------------------------------------------
 
 let lastRoute:            RouteResponse | null = null;
+// The addresses are kept with the route because the inputs may be edited later.
+let lastRouteAddresses    = { origin: '', destination: '' };
 let lastAlgorithmColour   = '#f59e0b';
 let visitedNodesVisible   = false;
+// Aborting this cancels the route request in progress, if any.
+let pendingRouteRequest   = new AbortController();
 
 // Click-to-place state machine.
 // Phase 'idle':                waiting for the first click (origin placement).
@@ -170,6 +183,7 @@ function handleAddressTyped(): void {
 // resetClickMode clears all click state and overlays for a full fresh start.
 function resetClickMode(): void {
   mapCtrl.clearAll();
+  ui.showExportButton(false);
   originInput.value      = '';
   destinationInput.value = '';
   clickPhase       = 'idle';
@@ -192,6 +206,11 @@ async function findRoute(): Promise<void> {
     return;
   }
 
+  // A newer request replaces the old one, whose updates and retries must stop.
+  pendingRouteRequest.abort();
+  const routeRequest = new AbortController();
+  pendingRouteRequest = routeRequest;
+
   // Cancel any running animation from a previous request before starting a
   // new one so the map is always in a clean state.
   animCtrl.cancel();
@@ -202,16 +221,25 @@ async function findRoute(): Promise<void> {
   visitedNodesVisible = false;
   ui.showSkipButton(false);
   ui.showToggleVisitedButton(false, false);
+  ui.showExportButton(false);
 
   button.disabled = true;
-  ui.showStatus('Geocoding addresses and fetching road network\u2026');
+  const liveStatus = new LiveStatus(message => {
+    if (!routeRequest.signal.aborted) ui.showStatus(message);
+  });
+  liveStatus.update('Contacting the server\u2026');
 
   try {
     const data = await fetchRoute({
       origin:      originAddress,
       destination: destinationAddress,
-      algorithm:   algorithm as 'dijkstra' | 'astar',
+      algorithm:   algorithm as Algorithm,
+    }, {
+      onStatus: message => liveStatus.update(message),
+      signal:   routeRequest.signal,
     });
+    liveStatus.stop();
+    if (routeRequest.signal.aborted) return;
 
     const speed = (document.getElementById('speed-select') as HTMLSelectElement).value as AnimationSpeed;
     ui.showSkipButton(true);
@@ -221,10 +249,12 @@ async function findRoute(): Promise<void> {
     );
     animCtrl.start(data, originAddress, destinationAddress, speed);
   } catch (err: unknown) {
+    if (routeRequest.signal.aborted) return;
     const message = err instanceof Error ? err.message : String(err);
     ui.showStatus('Error: ' + message, /*isError=*/true);
   } finally {
-    button.disabled = false;
+    liveStatus.stop();
+    if (!routeRequest.signal.aborted) button.disabled = false;
   }
 }
 
@@ -238,6 +268,7 @@ function finalizeRoute(
   destAddress:      string,
 ): void {
   lastRoute           = route;
+  lastRouteAddresses  = { origin: originAddress, destination: destAddress };
   lastAlgorithmColour = ALGORITHM_COLOUR[route.algorithm as keyof typeof ALGORITHM_COLOUR] ?? '#f59e0b';
   visitedNodesVisible = false;
 
@@ -253,6 +284,17 @@ function finalizeRoute(
 
   ui.showSkipButton(false);
   ui.showToggleVisitedButton(true, visitedNodesVisible);
+  ui.showExportButton(true);
+}
+
+function openExportDialog(): void {
+  if (lastRoute === null) return;
+  void exportDialog.open({
+    route:              lastRoute,
+    originAddress:      lastRouteAddresses.origin,
+    destinationAddress: lastRouteAddresses.destination,
+    mapStyle:           (document.getElementById('map-style-select') as HTMLSelectElement).value as MapStyle,
+  });
 }
 
 // ---------------------------------------------------------------------------

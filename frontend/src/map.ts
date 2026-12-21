@@ -5,7 +5,9 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Coord, RouteResponse, MapStyle, Algorithm } from './types';
-import { TILE_LAYERS, DEFAULT_MAP_STYLE, ALGORITHM_STYLE, RETREAT_DURATION_MS, RETREAT_JITTER_MS } from './config';
+import { wrapLongitude } from './geo';
+import { nearestInWindow, retreatDistance, squaredDist } from './traversal';
+import { TILE_LAYERS, DEFAULT_MAP_STYLE, ALGORITHM_STYLE, ENDPOINT_COLOUR, TRAVERSAL_STYLE, tendrilAppearance, RETREAT_DURATION_MS, RETREAT_JITTER_MS } from './config';
 
 // RetreatOptions controls the algorithm-specific retreat strategy used by
 // startRetreat. Dijkstra collapses inward from the origin; A* collapses
@@ -34,7 +36,9 @@ export class MapController {
   private mapClickHandler: ((e: L.LeafletMouseEvent) => void) | null = null;
 
   constructor(containerId: string) {
-    this.map = L.map(containerId, { zoomControl: false }).setView([-37.82, 144.97], 13);
+    // worldCopyJump returns the view to the main copy of the world after a long
+    // pan, so pins placed at real longitudes stay in view.
+    this.map = L.map(containerId, { zoomControl: false, worldCopyJump: true }).setView([-37.82, 144.97], 13);
     L.control.zoom({ position: 'topright' }).addTo(this.map);
 
     const defaultConfig = TILE_LAYERS[DEFAULT_MAP_STYLE];
@@ -72,10 +76,10 @@ export class MapController {
   // Called for the very first explored node before any tendril can be drawn.
   addVisitedSeed(coord: Coord, colour: string): void {
     L.circleMarker([coord.lat, coord.lon], {
-      radius:      3,
+      radius:      TRAVERSAL_STYLE.seedRadius,
       color:       'transparent',
       fillColor:   colour,
-      fillOpacity: 0.8,
+      fillOpacity: TRAVERSAL_STYLE.seedOpacity,
     }).addTo(this.visitedGroup);
   }
 
@@ -84,10 +88,10 @@ export class MapController {
   // settlement makes the dots form expanding concentric rings on their own.
   addVisitedDot(coord: Coord, colour: string): void {
     L.circleMarker([coord.lat, coord.lon], {
-      radius:      2,
+      radius:      TRAVERSAL_STYLE.dotRadius,
       color:       'transparent',
       fillColor:   colour,
-      fillOpacity: 0.7,
+      fillOpacity: TRAVERSAL_STYLE.dotOpacity,
     }).addTo(this.visitedGroup);
   }
 
@@ -97,13 +101,11 @@ export class MapController {
   // When glowIntensity (0–1) is provided (A* mode), opacity and dot size
   // scale with proximity to the destination — bright near the goal, dim far away.
   addVisitedTendril(from: Coord, to: Coord, colour: string, glowIntensity?: number): void {
-    const lineOpacity = glowIntensity !== undefined ? 0.15 + 0.45 * glowIntensity : 0.45;
-    const dotOpacity  = glowIntensity !== undefined ? 0.3  + 0.7  * glowIntensity : 0.75;
-    const dotRadius   = glowIntensity !== undefined ? 1 + 1.5 * glowIntensity     : 1;
+    const { lineOpacity, dotOpacity, dotRadius } = tendrilAppearance(glowIntensity);
 
     L.polyline([[from.lat, from.lon], [to.lat, to.lon]], {
       color:   colour,
-      weight:  1.5,
+      weight:  TRAVERSAL_STYLE.tendrilWidth,
       opacity: lineOpacity,
     }).addTo(this.visitedGroup);
     L.circleMarker([to.lat, to.lon], {
@@ -136,7 +138,7 @@ export class MapController {
     // Pre-compute distances so the max can be used for normalisation.
     const withDist = layers.map(layer => ({
       layer,
-      dist: retreatDistance(layerCoord(layer), opts),
+      dist: layerRetreatDistance(layer, opts),
     }));
     const maxDist = withDist.reduce((m, { dist }) => Math.max(m, dist), 0);
 
@@ -170,7 +172,7 @@ export class MapController {
   // extendPolyline() to grow it one coordinate at a time.
   startEmptyPolyline(colour: string): void {
     this.removePolyline();
-    this.routePolyline = L.polyline([], { color: colour, weight: 5, opacity: 0.9 }).addTo(this.map);
+    this.routePolyline = L.polyline([], { color: colour, weight: TRAVERSAL_STYLE.routeWidth, opacity: TRAVERSAL_STYLE.routeOpacity }).addTo(this.map);
   }
 
   // extendPolyline appends one coordinate to the route polyline, extending it
@@ -184,7 +186,7 @@ export class MapController {
   drawCompletePolyline(coords: Coord[], colour: string): void {
     this.removePolyline();
     const latLngs = coords.map(c => [c.lat, c.lon] as [number, number]);
-    this.routePolyline = L.polyline(latLngs, { color: colour, weight: 5, opacity: 0.9 }).addTo(this.map);
+    this.routePolyline = L.polyline(latLngs, { color: colour, weight: TRAVERSAL_STYLE.routeWidth, opacity: TRAVERSAL_STYLE.routeOpacity }).addTo(this.map);
   }
 
   // placeMarkers adds origin and destination markers with address popups.
@@ -244,7 +246,7 @@ export class MapController {
       this.map.off('click', this.mapClickHandler);
     }
     this.mapClickHandler = (e: L.LeafletMouseEvent) => {
-      handler({ lat: e.latlng.lat, lon: e.latlng.lng });
+      handler({ lat: e.latlng.lat, lon: wrapLongitude(e.latlng.lng) });
     };
     this.map.on('click', this.mapClickHandler);
   }
@@ -285,7 +287,7 @@ export class MapController {
     type: 'origin' | 'destination',
     onDragEnd: (newCoord: Coord) => void,
   ): L.Marker {
-    const colour = type === 'origin' ? '#16a34a' : '#dc2626';
+    const colour = ENDPOINT_COLOUR[type];
     const icon = L.divIcon({
       className: '',
       html: `<div style="width:14px;height:14px;border-radius:50%;background:${colour};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>`,
@@ -297,7 +299,7 @@ export class MapController {
       .addTo(this.clickMarkerGroup)
       .on('dragend', (e: L.LeafletEvent) => {
         const latLng = (e as L.DragEndEvent).target.getLatLng();
-        onDragEnd({ lat: latLng.lat, lon: latLng.lng });
+        onDragEnd({ lat: latLng.lat, lon: wrapLongitude(latLng.lng) });
       });
 
     return marker;
@@ -334,30 +336,6 @@ export class MapController {
 }
 
 // ---------------------------------------------------------------------------
-// Nearest-neighbour helpers for tendril drawing
-// ---------------------------------------------------------------------------
-
-// nearestInWindow returns the closest coord to `target` among the last 300
-// entries of `placed`. Using a fixed-size trailing window keeps each search
-// O(300) even for large exploration sets, and biases connections towards the
-// recent frontier — exactly where organic branching occurs.
-function nearestInWindow(target: Coord, placed: Coord[]): Coord | null {
-  if (placed.length === 0) return null;
-  const start = Math.max(0, placed.length - 300);
-  let best = placed[start]!;
-  let bestDist = squaredDist(target, best);
-  for (let i = start + 1; i < placed.length; i++) {
-    const d = squaredDist(target, placed[i]!);
-    if (d < bestDist) { bestDist = d; best = placed[i]!; }
-  }
-  return best;
-}
-
-function squaredDist(a: Coord, b: Coord): number {
-  return (a.lat - b.lat) ** 2 + (a.lon - b.lon) ** 2;
-}
-
-// ---------------------------------------------------------------------------
 // Helpers for startRetreat distance sorting
 // ---------------------------------------------------------------------------
 
@@ -379,31 +357,8 @@ function layerCoord(layer: L.Layer): Coord | null {
   return null;
 }
 
-// retreatDistance selects the algorithm-appropriate distance metric for the
-// retreat animation. Dijkstra uses distance from origin (concentric ring
-// collapse); A* uses perpendicular distance from the O→D axis (corridor
-// collapse from the sides).
-function retreatDistance(coord: Coord | null, opts: RetreatOptions): number {
-  if (coord === null) return Infinity;
-  if (ALGORITHM_STYLE[opts.algorithm] === 'dots') {
-    // Dot-style algorithms (Dijkstra, Bidirectional): collapse inward from the
-    // outer ring toward the origin.
-    return squaredDist(coord, opts.origin);
-  }
-  // Tendril-style algorithms (A*, Greedy): collapse from the sides of the
-  // origin→destination corridor.
-  return sqDistToSegment(coord, opts.origin, opts.dest);
-}
-
-// sqDistToSegment returns the squared distance from point p to the closest
-// point on the line segment a→b. Used by the A* retreat to measure how far
-// off the search corridor each explored node sits.
-function sqDistToSegment(p: Coord, a: Coord, b: Coord): number {
-  const dx = b.lat - a.lat;
-  const dy = b.lon - a.lon;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return squaredDist(p, a);
-  const t = Math.max(0, Math.min(1, ((p.lat - a.lat) * dx + (p.lon - a.lon) * dy) / lenSq));
-  const proj: Coord = { lat: a.lat + t * dx, lon: a.lon + t * dy };
-  return squaredDist(p, proj);
+// layerRetreatDistance treats layers without a position as infinitely far away.
+function layerRetreatDistance(layer: L.Layer, opts: RetreatOptions): number {
+  const coord = layerCoord(layer);
+  return coord === null ? Infinity : retreatDistance(coord, opts);
 }

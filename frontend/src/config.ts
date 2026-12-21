@@ -44,6 +44,45 @@ export const ALGORITHM_COLOUR: Record<Algorithm, string> = {
   bidijkstra: '#8b5cf6',  // purple   — two-frontier pincer
 };
 
+// TRAVERSAL_STYLE holds the drawing sizes (CSS pixels) and opacities shared by
+// the live map and the video export, so the two cannot drift apart.
+export const TRAVERSAL_STYLE = {
+  seedRadius:   3,
+  seedOpacity:  0.8,
+  dotRadius:    2,
+  dotOpacity:   0.7,
+  tendrilWidth: 1.5,
+  routeWidth:   5,
+  routeOpacity: 0.9,
+};
+
+export const ENDPOINT_COLOUR = { origin: '#16a34a', destination: '#dc2626' };
+
+export interface TendrilAppearance {
+  lineOpacity: number;
+  dotOpacity:  number;
+  dotRadius:   number;
+}
+
+// tendrilAppearance brightens a tendril as glowIntensity (0–1) rises, meaning
+// the node is closer to the destination. Undefined gives a uniform look.
+export function tendrilAppearance(glowIntensity?: number): TendrilAppearance {
+  if (glowIntensity === undefined) return { lineOpacity: 0.45, dotOpacity: 0.75, dotRadius: 1 };
+  return {
+    lineOpacity: 0.15 + 0.45 * glowIntensity,
+    dotOpacity:  0.3 + 0.7 * glowIntensity,
+    dotRadius:   1 + 1.5 * glowIntensity,
+  };
+}
+
+// ALGORITHM_NAME maps each algorithm to the name shown to users.
+export const ALGORITHM_NAME: Record<Algorithm, string> = {
+  dijkstra:   'Dijkstra',
+  astar:      'A*',
+  greedy:     'Greedy Best-First',
+  bidijkstra: 'Bidirectional Dijkstra',
+};
+
 // Milliseconds between each node appended during the path-drawing animation.
 // The route path is typically short relative to the explored set, so a fixed
 // rate gives a smooth, visible draw without feeling sluggish.
@@ -81,7 +120,7 @@ const CARTO_ATTRIBUTION =
   '&copy; <a href="https://carto.com/attributions">CARTO</a>';
 
 // TILE_LAYERS maps each MapStyle key to its Leaflet tile layer parameters.
-// All four providers are free and require no API key.
+// Only 'standard' works without an API key; CARTO watermarks keyless tiles.
 // The {r} placeholder in CartoDB URLs resolves to "@2x" on retina displays
 // when Leaflet's detectRetina option is enabled.
 export const TILE_LAYERS: Record<MapStyle, TileLayerConfig> = {
@@ -109,8 +148,9 @@ export const TILE_LAYERS: Record<MapStyle, TileLayerConfig> = {
 };
 
 // DEFAULT_MAP_STYLE is the tile layer shown on initial load.
-// Dark is the default so the amber traversal tendrils glow against the background.
-export const DEFAULT_MAP_STYLE: MapStyle = 'dark';
+// Standard is the default because CARTO, which serves the other styles, now
+// watermarks tiles requested without an API key.
+export const DEFAULT_MAP_STYLE: MapStyle = 'standard';
 
 // MAX_CLICK_RADIUS_METERS is the maximum distance from the origin at which a
 // destination click is accepted. 20 km produces a bounding box of ≈ 400 km²,

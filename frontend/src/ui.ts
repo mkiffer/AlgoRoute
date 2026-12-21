@@ -2,6 +2,9 @@
 // Each function reads an element by its well-known ID and updates it.
 // No state is held here; callers own the state and pass it in as arguments.
 
+import type { Algorithm } from './types';
+import { ALGORITHM_NAME } from './config';
+
 // showStatus updates the status bar text. Pass isError=true to apply red styling.
 export function showStatus(message: string, isError = false): void {
   const el = document.getElementById('status-message')!;
@@ -12,6 +15,11 @@ export function showStatus(message: string, isError = false): void {
 // showSkipButton shows or hides the skip-animation button.
 export function showSkipButton(visible: boolean): void {
   document.getElementById('skip-button')!.style.display = visible ? 'block' : 'none';
+}
+
+// showExportButton shows or hides the button that opens the export dialog.
+export function showExportButton(visible: boolean): void {
+  document.getElementById('export-button')!.style.display = visible ? 'block' : 'none';
 }
 
 // showToggleVisitedButton shows or hides the explored-node toggle button and
@@ -35,6 +43,6 @@ export function updateLegend(algorithm: string, colour: string): void {
   const swatch = document.getElementById('legend-visited-swatch')!;
   const label  = document.getElementById('legend-visited-label')!;
   swatch.style.background = colour;
-  label.textContent = algorithm === 'astar' ? 'A* explored nodes' : 'Dijkstra explored nodes';
+  label.textContent = (ALGORITHM_NAME[algorithm as Algorithm] ?? algorithm) + ' explored nodes';
   document.getElementById('legend')!.classList.add('visible');
 }

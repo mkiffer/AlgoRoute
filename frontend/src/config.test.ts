@@ -38,8 +38,9 @@ describe('MAX_CLICK_RADIUS_METERS', () => {
 });
 
 describe('DEFAULT_MAP_STYLE', () => {
-  it('is dark', () => {
-    expect(DEFAULT_MAP_STYLE).toBe('dark');
+  // Standard is the only style whose tiles load without an API key.
+  it('is standard', () => {
+    expect(DEFAULT_MAP_STYLE).toBe('standard');
   });
 
   it('refers to a key that exists in TILE_LAYERS', () => {

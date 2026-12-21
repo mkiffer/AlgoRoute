@@ -33,19 +33,22 @@ Tests live in `tests/` subdirectories within each package. Fixtures in `testdata
 | `autocomplete.ts` | Address autocomplete dropdown |
 | `animation.ts` | Animated traversal visualisation (Dijkstra=blue, A*=orange) |
 | `geo.ts` | Browser geolocation helpers |
+| `traversal.ts` | Exploration geometry shared by the live map and video export |
+| `liveStatus.ts` | Shows the current step and how long it has been running |
+| `export/` | Video export: timeline, framing, frame renderer, MP4 encoder, dialog |
 | `main.ts` | Application entry point, wires modules together |
 
 ## Tech Stack
 
 **Backend:** Go 1.25.5, module `algoroute`, stdlib only
 
-**Frontend:** TypeScript, Vite (dev server + bundler), Leaflet (map), Vitest + jsdom (tests)
+**Frontend:** TypeScript, Vite (dev server + bundler), Leaflet (map), mediabunny (MP4 files), Vitest + jsdom (tests)
 
 ## HTTP API
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/api/route` | Find route between two addresses; returns polyline + `visited_nodes` |
+| `POST` | `/api/route` | Find route between two addresses; returns polyline + `visited_nodes`. With `Accept: application/x-ndjson`, streams progress events first |
 | `GET` | `/api/suggest` | Address autocomplete suggestions (proxies Nominatim) |
 | `GET` | `/api/reverse` | Reverse geocode a lat/lon to a human-readable address |
 
