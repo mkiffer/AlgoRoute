@@ -21,6 +21,10 @@ import (
 // heuristic value — so callers can directly observe how far the result deviates
 // from the Dijkstra optimum.
 func GreedyBestFirst(net *graph.Network, start, goal graph.NodeID) (RouteResult, error) {
+	if err := requireEndpointsInNetwork("greedy", net, start, goal); err != nil {
+		return RouteResult{}, err
+	}
+
 	if start == goal {
 		return RouteResult{
 			Path:         []graph.NodeID{start},

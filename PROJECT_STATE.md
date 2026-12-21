@@ -8,7 +8,7 @@
 | Component | Status | Notes |
 |-----------|--------|-------|
 | Graph core (`graph/`) | Complete | 5 passing tests (network + NearestNode snap) |
-| OSM API client (`api/overpass/`) | Complete | 6 passing tests (client + BuildOverpassQuery/FetchFromAPIWithBaseURL + oversized response rejection) |
+| OSM API client (`api/overpass/`) | Complete | 7 passing tests (client + BuildOverpassQuery/FetchFromAPIWithBaseURL + oversized response rejection + User-Agent header) |
 | Network cache (`services/network_cache.go`) | Complete | 2 passing tests (same-bbox cache hit; different-bbox fetches separately) |
 | Data mapping (`mapping/`) | Complete | 5 passing tests (smoke + 4 oneway) |
 | Geo utilities (`geo/`) | Complete | 19 passing tests (DistanceMeters, BBox, Geocode/NominatimURL, ReverseGeocode) |
@@ -26,9 +26,9 @@
 | Overpass retry (`api/overpass/retry.go`) | Complete | Retries 429/502/503/504 after 2, 4 and 8 s; timeouts are not retried |
 | Live route progress (`server/stream.go`, `liveStatus.ts`) | Complete | `POST /api/route` streams NDJSON events when asked via `Accept` |
 | Video export (`frontend/src/export/`) | Complete | 1080x1920 H.264 MP4 of 10, 15 or 30 s; encoder interface left open for GIF |
-| Frontend (`frontend/`) | Complete | 127 TypeScript tests |
+| Frontend (`frontend/`) | Complete | 129 TypeScript tests |
 
-**Total: 112 Go + 127 TypeScript = 239 tests passing** (`go test ./...` from `backend/`; `npm test` from `frontend/`)
+**Total: 125 Go + 129 TypeScript = 254 tests passing** (`go test ./...` from `backend/`; `npm test` from `frontend/`)
 
 ## Known Issues
 

@@ -525,3 +525,50 @@ describe('MapController on repeated copies of the world', () => {
     expect(handleClick.mock.calls[0]![0].lon).toBeCloseTo(144.95752, 6);
   });
 });
+
+// ---------------------------------------------------------------------------
+// placeMarkers — popup content safety
+// ---------------------------------------------------------------------------
+
+describe('placeMarkers', () => {
+  // Addresses can come from Nominatim (reverse geocoding and autocomplete),
+  // whose place names anyone can edit in OpenStreetMap. Leaflet renders a
+  // string popup as HTML, so the address must be inserted as plain text.
+  const hostileAddress = '<img src=x onerror="alert(1)">Main St';
+
+  const route = {
+    algorithm: 'dijkstra',
+    distance_meters: 100,
+    path: [],
+    visited_nodes: [],
+    origin_coord: { lat: 1, lon: 1 },
+    destination_coord: { lat: 2, lon: 2 },
+  } as unknown as Parameters<MapController['placeMarkers']>[0];
+
+  it('renders origin and destination addresses as text, not HTML', () => {
+    const ctrl = makeController();
+
+    ctrl.placeMarkers(route, hostileAddress, hostileAddress);
+
+    expect(markerInstances).toHaveLength(2);
+    for (const marker of markerInstances) {
+      const popupContent = vi.mocked(marker.bindPopup).mock.calls[0]![0] as unknown;
+      expect(popupContent).toBeInstanceOf(HTMLElement);
+      const popupElement = popupContent as HTMLElement;
+      expect(popupElement.querySelector('img')).toBeNull();
+      expect(popupElement.textContent).toContain(hostileAddress);
+    }
+  });
+
+  it('keeps the bold Origin and Destination labels', () => {
+    const ctrl = makeController();
+
+    ctrl.placeMarkers(route, 'A St', 'B St');
+
+    const labels = markerInstances.map(marker => {
+      const popupElement = vi.mocked(marker.bindPopup).mock.calls[0]![0] as unknown as HTMLElement;
+      return popupElement.querySelector('strong')?.textContent;
+    });
+    expect(labels).toEqual(['Origin', 'Destination']);
+  });
+});

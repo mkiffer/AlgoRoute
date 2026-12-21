@@ -15,10 +15,6 @@ import (
 
 const overpassAPIURL = "https://overpass-api.de/api/interpreter"
 
-// userAgent identifies the application to Overpass, which rejects Go's default
-// User-Agent with 406 Not Acceptable. It matches the one sent to Nominatim.
-const userAgent = "AlgoRoute/1.0 (https://github.com/algoroute)"
-
 // maxResponseBytes is the maximum Overpass response body size we will read into
 // memory. 10 MB is generous for city-scale queries but prevents out-of-memory
 // crashes when a large bounding box (e.g. Melbourne → Geelong) returns 100+ MB.
@@ -27,7 +23,12 @@ const maxResponseBytes = 10 << 20 // 10 MB
 // driveableHighwayTypes is the set of OSM highway tag values that represent
 // roads a car can legally drive on. Footways, cycleways, and service roads
 // are excluded to keep the graph focused on driveable routes.
-const driveableHighwayTypes = `motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street`
+//
+// The *_link values are ramps and slip roads. OSM maps them as separate ways,
+// so leaving them out would disconnect motorways and trunks from every other
+// road and the router could never enter or leave them.
+const driveableHighwayTypes = `motorway|motorway_link|trunk|trunk_link|primary|primary_link|` +
+	`secondary|secondary_link|tertiary|tertiary_link|residential|unclassified|living_street`
 
 // overpassHTTPClient is used for all Overpass API requests. The 30-second
 // timeout handles large bounding boxes that can return several MB of data;
@@ -71,13 +72,15 @@ func FetchFromAPIWithBaseURL(bbox geo.BBox, baseURL string) (Response, error) {
 func fetchOnce(ctx context.Context, client *http.Client, bbox geo.BBox, baseURL string) (Response, error) {
 	query := BuildOverpassQuery(bbox)
 
-	formBody := url.Values{"data": {query}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL, strings.NewReader(formBody))
+	form := url.Values{"data": {query}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return Response{}, fmt.Errorf("build overpass request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", userAgent)
+	// Overpass rejects Go's default User-Agent with HTTP 406, so every request
+	// identifies the application with the shared AlgoRoute User-Agent.
+	req.Header.Set("User-Agent", geo.UserAgent)
 
 	resp, err := client.Do(req)
 	if err != nil {

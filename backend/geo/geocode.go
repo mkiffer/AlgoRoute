@@ -60,7 +60,7 @@ func GeocodeWithBaseURL(address, baseURL string) (Coord, error) {
 	}
 	// Nominatim requires a meaningful User-Agent identifying the application.
 	// Requests without one are rate-limited more aggressively.
-	req.Header.Set("User-Agent", "AlgoRoute/1.0 (https://github.com/algoroute)")
+	req.Header.Set("User-Agent", UserAgent)
 
 	resp, err := httpClient.Do(req)
 	if err != nil {

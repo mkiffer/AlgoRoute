@@ -99,31 +99,6 @@ func TestFetchFromAPIWithBaseURL_RejectsOversizedResponse(t *testing.T) {
 	}
 }
 
-func TestFetchFromAPIWithBaseURL_IdentifiesTheApplication(t *testing.T) {
-	// Overpass answers Go's default User-Agent with 406 Not Acceptable, which
-	// makes every route request fail.
-	var receivedUserAgent, receivedQuery string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		receivedUserAgent = r.UserAgent()
-		receivedQuery = r.PostFormValue("data")
-		w.Write([]byte(`{"elements":[]}`))
-	}))
-	defer server.Close()
-	bbox := geo.BBox{MinLat: -37.85, MinLon: 144.95, MaxLat: -37.80, MaxLon: 145.00}
-
-	_, err := overpass.FetchFromAPIWithBaseURL(bbox, server.URL)
-
-	if err != nil {
-		t.Fatalf("FetchFromAPIWithBaseURL: unexpected error: %v", err)
-	}
-	if !strings.HasPrefix(receivedUserAgent, "AlgoRoute/") {
-		t.Errorf("User-Agent should identify AlgoRoute, got %q", receivedUserAgent)
-	}
-	if want := overpass.BuildOverpassQuery(bbox); receivedQuery != want {
-		t.Errorf("form field \"data\": got %q, want %q", receivedQuery, want)
-	}
-}
-
 func TestFetchFromAPIWithBaseURL_PopulatesWaysNodesAndNodeByID(t *testing.T) {
 	// Verifies that the derived fields (Ways, Nodes, NodeByID) are populated
 	// after fetching, mirroring the behaviour of LoadNetworkFromJSON. Without
@@ -170,6 +145,33 @@ func TestFetchFromAPIWithBaseURL_PopulatesWaysNodesAndNodeByID(t *testing.T) {
 		t.Errorf(
 			"FetchFromAPIWithBaseURL: NodeByID missing entry for node 1001 — " +
 				"mapping layer requires NodeByID for coordinate lookups",
+		)
+	}
+}
+
+func TestFetchFromAPIWithBaseURL_SendsAlgoRouteUserAgent(t *testing.T) {
+	// The Overpass API rejects requests that carry Go's default User-Agent
+	// ("Go-http-client/1.1") with HTTP 406, which breaks every route lookup.
+	// Each request must identify the application with the shared AlgoRoute
+	// User-Agent, the same one the Nominatim geocoder sends.
+	var receivedUserAgent string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedUserAgent = r.Header.Get("User-Agent")
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"version":0.6,"elements":[]}`))
+	}))
+	defer server.Close()
+
+	bbox := geo.BBox{MinLat: -37.85, MinLon: 144.95, MaxLat: -37.80, MaxLon: 145.00}
+
+	if _, err := overpass.FetchFromAPIWithBaseURL(bbox, server.URL); err != nil {
+		t.Fatalf("FetchFromAPIWithBaseURL: unexpected error: %v", err)
+	}
+
+	if receivedUserAgent != geo.UserAgent {
+		t.Errorf(
+			"FetchFromAPIWithBaseURL: User-Agent header = %q, want %q",
+			receivedUserAgent, geo.UserAgent,
 		)
 	}
 }

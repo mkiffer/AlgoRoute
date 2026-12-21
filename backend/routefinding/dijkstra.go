@@ -14,6 +14,10 @@ func Dijkstra(
 	start graph.NodeID,
 	goal graph.NodeID,
 ) (RouteResult, error) {
+	if err := requireEndpointsInNetwork("dijkstra", net, start, goal); err != nil {
+		return RouteResult{}, err
+	}
+
 	if start == goal {
 		return RouteResult{
 			Path:         []graph.NodeID{start},
