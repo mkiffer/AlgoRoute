@@ -404,7 +404,7 @@ func TestHandleReverseGeocode_ValidCoords_Returns200WithAddress(t *testing.T) {
 	defer reverseStub.Close()
 
 	srv := server.NewWithOptions(server.Options{
-		StaticDir:            ".",
+		StaticDir:             ".",
 		ReverseGeocodeBaseURL: reverseStub.URL,
 	})
 
@@ -468,7 +468,7 @@ func TestHandleReverseGeocode_NominatimFailure_Returns200WithEmptyAddress(t *tes
 	defer failingStub.Close()
 
 	srv := server.NewWithOptions(server.Options{
-		StaticDir:            ".",
+		StaticDir:             ".",
 		ReverseGeocodeBaseURL: failingStub.URL,
 	})
 

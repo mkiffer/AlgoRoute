@@ -1,17 +1,23 @@
 package overpass
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"algoroute/geo"
 )
 
 const overpassAPIURL = "https://overpass-api.de/api/interpreter"
+
+// userAgent identifies the application to Overpass, which rejects Go's default
+// User-Agent with 406 Not Acceptable. It matches the one sent to Nominatim.
+const userAgent = "AlgoRoute/1.0 (https://github.com/algoroute)"
 
 // maxResponseBytes is the maximum Overpass response body size we will read into
 // memory. 10 MB is generous for city-scale queries but prevents out-of-memory
@@ -58,16 +64,29 @@ func FetchFromAPI(bbox geo.BBox) (Response, error) {
 // base URL so unit tests can point it at an httptest server. Production code
 // calls FetchFromAPI, which passes overpassAPIURL.
 func FetchFromAPIWithBaseURL(bbox geo.BBox, baseURL string) (Response, error) {
+	return fetchOnce(context.Background(), overpassHTTPClient, bbox, baseURL)
+}
+
+// fetchOnce makes a single request with no retries (see FetchWithRetry).
+func fetchOnce(ctx context.Context, client *http.Client, bbox geo.BBox, baseURL string) (Response, error) {
 	query := BuildOverpassQuery(bbox)
 
-	resp, err := overpassHTTPClient.PostForm(baseURL, url.Values{"data": {query}})
+	formBody := url.Values{"data": {query}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL, strings.NewReader(formBody))
+	if err != nil {
+		return Response{}, fmt.Errorf("build overpass request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", userAgent)
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return Response{}, fmt.Errorf("overpass HTTP request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return Response{}, fmt.Errorf("overpass API returned status %d", resp.StatusCode)
+		return Response{}, &StatusError{StatusCode: resp.StatusCode}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))

@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"runtime/debug"
+	"time"
 
 	"algoroute/services"
 )
@@ -23,11 +24,12 @@ type Options struct {
 	StaticDir string // path to the directory containing index.html
 
 	// Overrideable for testing — leave empty to use production endpoints.
-	GeocoderBaseURL     string // base URL for origin geocoding (Nominatim)
-	DestGeocoderBaseURL string // base URL for destination geocoding (Nominatim)
-	OverpassBaseURL     string // base URL for Overpass road network fetch
-	SuggestBaseURL        string // base URL for address autocomplete suggestions (Nominatim)
-	ReverseGeocodeBaseURL string // base URL for reverse geocoding (Nominatim /reverse)
+	GeocoderBaseURL       string          // base URL for origin geocoding (Nominatim)
+	DestGeocoderBaseURL   string          // base URL for destination geocoding (Nominatim)
+	OverpassBaseURL       string          // base URL for Overpass road network fetch
+	SuggestBaseURL        string          // base URL for address autocomplete suggestions (Nominatim)
+	ReverseGeocodeBaseURL string          // base URL for reverse geocoding (Nominatim /reverse)
+	OverpassRetryDelays   []time.Duration // waits between retries when Overpass is busy
 }
 
 // Server handles HTTP requests for AlgoRoute. It serves the static frontend

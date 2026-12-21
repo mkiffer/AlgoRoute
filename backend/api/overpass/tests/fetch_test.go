@@ -99,6 +99,31 @@ func TestFetchFromAPIWithBaseURL_RejectsOversizedResponse(t *testing.T) {
 	}
 }
 
+func TestFetchFromAPIWithBaseURL_IdentifiesTheApplication(t *testing.T) {
+	// Overpass answers Go's default User-Agent with 406 Not Acceptable, which
+	// makes every route request fail.
+	var receivedUserAgent, receivedQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedUserAgent = r.UserAgent()
+		receivedQuery = r.PostFormValue("data")
+		w.Write([]byte(`{"elements":[]}`))
+	}))
+	defer server.Close()
+	bbox := geo.BBox{MinLat: -37.85, MinLon: 144.95, MaxLat: -37.80, MaxLon: 145.00}
+
+	_, err := overpass.FetchFromAPIWithBaseURL(bbox, server.URL)
+
+	if err != nil {
+		t.Fatalf("FetchFromAPIWithBaseURL: unexpected error: %v", err)
+	}
+	if !strings.HasPrefix(receivedUserAgent, "AlgoRoute/") {
+		t.Errorf("User-Agent should identify AlgoRoute, got %q", receivedUserAgent)
+	}
+	if want := overpass.BuildOverpassQuery(bbox); receivedQuery != want {
+		t.Errorf("form field \"data\": got %q, want %q", receivedQuery, want)
+	}
+}
+
 func TestFetchFromAPIWithBaseURL_PopulatesWaysNodesAndNodeByID(t *testing.T) {
 	// Verifies that the derived fields (Ways, Nodes, NodeByID) are populated
 	// after fetching, mirroring the behaviour of LoadNetworkFromJSON. Without
