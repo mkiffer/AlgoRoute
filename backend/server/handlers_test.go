@@ -13,6 +13,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -268,6 +269,30 @@ func TestHandleRoute_OversizedBody_Returns400WithTooLargeError(t *testing.T) {
 	}
 }
 
+func TestHandleRoute_CancelledRequest_WritesNoResponse(t *testing.T) {
+	// A browser that has gone away is not a server failure, so it must not be
+	// recorded as a 500.
+	geocoderStub := httptest.NewServer(nominatimStubHandler("-37.809", "144.959"))
+	defer geocoderStub.Close()
+	srv := server.NewWithOptions(server.Options{
+		StaticDir:           ".",
+		GeocoderBaseURL:     geocoderStub.URL,
+		DestGeocoderBaseURL: geocoderStub.URL,
+		OverpassBaseURL:     geocoderStub.URL,
+	})
+	cancelledContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequestWithContext(cancelledContext, http.MethodPost, "/api/route",
+		strings.NewReader(`{"origin":"a","destination":"b"}`))
+	recorder := httptest.NewRecorder()
+
+	srv.ServeHTTP(recorder, req)
+
+	if recorder.Code == http.StatusInternalServerError || recorder.Body.Len() != 0 {
+		t.Errorf("expected no response, got status %d with body %q", recorder.Code, recorder.Body)
+	}
+}
+
 func TestHandleSuggest_EmptyQuery_Returns200WithEmptyJSONArray(t *testing.T) {
 	// A request with no ?q= parameter must return 200 with an empty JSON array,
 	// not a 400 or 500 — the frontend calls suggest on every keypress and an
@@ -404,7 +429,7 @@ func TestHandleReverseGeocode_ValidCoords_Returns200WithAddress(t *testing.T) {
 	defer reverseStub.Close()
 
 	srv := server.NewWithOptions(server.Options{
-		StaticDir:            ".",
+		StaticDir:             ".",
 		ReverseGeocodeBaseURL: reverseStub.URL,
 	})
 
@@ -468,7 +493,7 @@ func TestHandleReverseGeocode_NominatimFailure_Returns200WithEmptyAddress(t *tes
 	defer failingStub.Close()
 
 	srv := server.NewWithOptions(server.Options{
-		StaticDir:            ".",
+		StaticDir:             ".",
 		ReverseGeocodeBaseURL: failingStub.URL,
 	})
 

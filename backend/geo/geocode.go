@@ -1,6 +1,7 @@
 package geo
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -39,14 +40,15 @@ func NominatimURL(address string) string {
 //
 // Returns an error if the address produces no results or the HTTP call fails.
 // Nominatim usage policy requires a descriptive User-Agent header.
-func Geocode(address string) (Coord, error) {
-	return GeocodeWithBaseURL(address, nominatimBaseURL)
+// Cancelling ctx stops the lookup.
+func Geocode(ctx context.Context, address string) (Coord, error) {
+	return GeocodeWithBaseURL(ctx, address, nominatimBaseURL)
 }
 
 // GeocodeWithBaseURL is the testable core of Geocode. It accepts a base URL so
 // unit tests can point it at an httptest server instead of the live Nominatim
 // API. Production code calls Geocode, which passes nominatimBaseURL.
-func GeocodeWithBaseURL(address, baseURL string) (Coord, error) {
+func GeocodeWithBaseURL(ctx context.Context, address, baseURL string) (Coord, error) {
 	params := url.Values{
 		"format": {"json"},
 		"q":      {address},
@@ -54,7 +56,7 @@ func GeocodeWithBaseURL(address, baseURL string) (Coord, error) {
 	}
 	requestURL := baseURL + "?" + params.Encode()
 
-	req, err := http.NewRequest(http.MethodGet, requestURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
 		return Coord{}, fmt.Errorf("build geocode request: %w", err)
 	}

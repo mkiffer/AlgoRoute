@@ -9,14 +9,34 @@ export interface RouteRequest {
   algorithm: Algorithm;
 }
 
+export interface FetchRouteOptions {
+  // onStatus receives each progress message as the backend works.
+  onStatus?: (message: string) => void;
+  signal?:   AbortSignal;
+}
+
+// STREAM_CONTENT_TYPE asks the backend for live updates, one JSON event per line.
+const STREAM_CONTENT_TYPE = 'application/x-ndjson';
+
+// RouteEvent mirrors routeEvent in backend/server/stream.go.
+type RouteEvent =
+  | { type: 'status'; message: string }
+  | { type: 'error';  message: string }
+  | { type: 'result'; route: RouteResponse };
+
 // fetchRoute sends a route request to POST /api/route and returns a typed
 // RouteResponse. Throws an Error with the backend's error message on failure.
-export async function fetchRoute(req: RouteRequest): Promise<RouteResponse> {
+export async function fetchRoute(req: RouteRequest, options: FetchRouteOptions = {}): Promise<RouteResponse> {
   const response = await fetch('/api/route', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Accept': STREAM_CONTENT_TYPE },
     body: JSON.stringify(req),
+    signal: options.signal ?? null,
   });
+
+  // Requests rejected before any work starts still get a plain JSON error.
+  const isStream = response.headers.get('Content-Type')?.includes(STREAM_CONTENT_TYPE);
+  if (isStream && response.body !== null) return readRouteStream(response.body, options.onStatus);
 
   const data = await response.json() as { error?: string } & RouteResponse;
 
@@ -25,6 +45,33 @@ export async function fetchRoute(req: RouteRequest): Promise<RouteResponse> {
   }
 
   return data;
+}
+
+async function readRouteStream(
+  body:      ReadableStream<Uint8Array>,
+  onStatus?: (message: string) => void,
+): Promise<RouteResponse> {
+  for await (const line of readLines(body)) {
+    const event = JSON.parse(line) as RouteEvent;
+    if (event.type === 'result') return event.route;
+    if (event.type === 'error') throw new Error(event.message);
+    onStatus?.(event.message);
+  }
+  throw new Error('The connection to the server was lost. Try again.');
+}
+
+// readLines reassembles lines, because network chunks can split them anywhere.
+async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader  = body.getReader();
+  const decoder = new TextDecoder();
+  let unfinishedLine = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const lines = (unfinishedLine + decoder.decode(value, { stream: true })).split('\n');
+    unfinishedLine = lines.pop() ?? '';
+    yield* lines.filter(line => line !== '');
+  }
 }
 
 // fetchSuggestions fetches address autocomplete results from GET /api/suggest.

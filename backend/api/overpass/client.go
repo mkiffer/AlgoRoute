@@ -12,6 +12,8 @@ type Response struct {
 	Generator string    `json:"generator"`
 	Osm3s     *Osm3s    `json:"osm3s,omitempty"`
 	Elements  []Element `json:"elements"`
+	// Remark explains why a query failed after Overpass had started answering.
+	Remark string `json:"remark,omitempty"`
 
 	// Slices derived from Elements — not populated by JSON unmarshalling.
 	Ways  []Element `json:"-"`

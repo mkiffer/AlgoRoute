@@ -22,7 +22,9 @@ streets before the final route is drawn.
 - **Animation controls.** Three speeds, a skip button, and a toggle to show or
   hide the explored nodes once the route is drawn.
 - **Four map styles**: Standard (OpenStreetMap), Dark, Voyager and Minimal
-  (CARTO).
+  (CARTO). CARTO now watermarks tiles requested without an API key, so Standard
+  is the default.
+- **Video export**: save a route's animation as a vertical MP4 for social media.
 
 ## Screenshots
 

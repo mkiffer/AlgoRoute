@@ -4,6 +4,7 @@
 
 import type { MapController } from './map';
 import type { RouteResponse, AnimationSpeed, Coord, Algorithm } from './types';
+import { nearestInWindow, squaredDist } from './traversal';
 import { SPEED_CONFIG, ALGORITHM_COLOUR, ALGORITHM_STYLE, PATH_ANIMATION_INTERVAL_MS, RETREAT_DURATION_MS } from './config';
 
 // AnimationCallbacks connect the animation lifecycle to the caller (main.ts).
@@ -149,10 +150,10 @@ export class AnimationController {
           const glow = maxSqDistToDest > 0
             ? 1 - squaredDist(node, destCoord) / maxSqDistToDest
             : undefined;
-          if (placedCoords.length === 0) {
+          const nearest = nearestInWindow(node, placedCoords);
+          if (nearest === null) {
             this.mapCtrl.addVisitedSeed(node, colour);
           } else {
-            const nearest = findNearest(node, placedCoords);
             this.mapCtrl.addVisitedTendril(nearest, node, colour, glow);
           }
           placedCoords.push(node);
@@ -238,28 +239,4 @@ export class AnimationController {
       this.retreatCancel = null;
     }
   }
-}
-
-// ---------------------------------------------------------------------------
-// Nearest-neighbour helper for tendril routing during live animation
-// ---------------------------------------------------------------------------
-
-// findNearest returns the closest coord to `target` among the last 300 entries
-// of `placed`. The trailing window keeps each search O(300) regardless of how
-// many nodes have been placed, and biases connections toward the active
-// exploration frontier, which produces organic branching rather than long
-// straight lines back to the origin.
-function findNearest(target: Coord, placed: Coord[]): Coord {
-  const start = Math.max(0, placed.length - 300);
-  let best = placed[start]!;
-  let bestDist = squaredDist(target, best);
-  for (let i = start + 1; i < placed.length; i++) {
-    const d = squaredDist(target, placed[i]!);
-    if (d < bestDist) { bestDist = d; best = placed[i]!; }
-  }
-  return best;
-}
-
-function squaredDist(a: Coord, b: Coord): number {
-  return (a.lat - b.lat) ** 2 + (a.lon - b.lon) ** 2;
 }

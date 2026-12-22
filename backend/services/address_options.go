@@ -1,6 +1,9 @@
 package services
 
 import (
+	"context"
+	"time"
+
 	"algoroute/geo"
 	"algoroute/graph"
 	"algoroute/mapping"
@@ -28,10 +31,19 @@ type AddressRouteRequest struct {
 	Algorithm   string // AlgorithmDijkstra or AlgorithmAStar
 	MapOpts     mapping.BuildOptions
 
+	// Context cancels address lookups and the road data download when the
+	// caller goes away. It is a field, as in http.Request, so existing callers
+	// keep working; nil means the request cannot be cancelled.
+	Context context.Context
+
+	// OnStatus, when set, receives a user-facing message as each step begins.
+	OnStatus func(message string)
+
 	// Overrideable for testing — leave empty to use production endpoints.
 	GeocoderBaseURL     string // base URL for origin geocoding (Nominatim)
 	DestGeocoderBaseURL string // base URL for destination geocoding (Nominatim)
 	OverpassBaseURL     string // base URL for Overpass road network fetch
+	OverpassRetryDelays []time.Duration
 }
 
 // AddressRouteResult is the result of an address-based routing operation.

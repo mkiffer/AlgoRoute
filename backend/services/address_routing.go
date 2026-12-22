@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"fmt"
 
 	"algoroute/api/overpass"
@@ -18,16 +19,27 @@ import (
 //  6. Run the configured routing algorithm between the two snapped nodes.
 //  7. Enrich the path with per-node coordinates for map rendering.
 func (s *RoutingService) RouteByAddress(req AddressRouteRequest) (AddressRouteResult, error) {
+	ctx := req.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reportStatus := req.OnStatus
+	if reportStatus == nil {
+		reportStatus = func(string) {}
+	}
+
 	// Step 1: Geocode origin.
 	// Use a per-field base URL so tests can serve independent fake Nominatim
 	// responses for origin and destination without request-routing logic.
-	originCoord, err := geocodeWithOptionalOverride(req.Origin, req.GeocoderBaseURL)
+	reportStatus("Finding the start address…")
+	originCoord, err := geocodeWithOptionalOverride(ctx, req.Origin, req.GeocoderBaseURL)
 	if err != nil {
 		return AddressRouteResult{}, fmt.Errorf("geocode origin: %w", err)
 	}
 
 	// Step 1b: Geocode destination.
-	destinationCoord, err := geocodeWithOptionalOverride(req.Destination, req.DestGeocoderBaseURL)
+	reportStatus("Finding the destination address…")
+	destinationCoord, err := geocodeWithOptionalOverride(ctx, req.Destination, req.DestGeocoderBaseURL)
 	if err != nil {
 		return AddressRouteResult{}, fmt.Errorf("geocode destination: %w", err)
 	}
@@ -56,11 +68,11 @@ func (s *RoutingService) RouteByAddress(req AddressRouteRequest) (AddressRouteRe
 		overpassResponse, servedFromCache = s.networkCache.Lookup(bbox)
 	}
 	if !servedFromCache {
-		if req.OverpassBaseURL != "" {
-			overpassResponse, err = overpass.FetchFromAPIWithBaseURL(bbox, req.OverpassBaseURL)
-		} else {
-			overpassResponse, err = overpass.FetchFromAPI(bbox)
-		}
+		overpassResponse, err = overpass.FetchWithRetry(ctx, bbox, overpass.FetchOptions{
+			OnStatus:    reportStatus,
+			BaseURL:     req.OverpassBaseURL,
+			RetryDelays: req.OverpassRetryDelays,
+		})
 		if err != nil {
 			return AddressRouteResult{}, fmt.Errorf("fetch road network: %w", err)
 		}
@@ -79,6 +91,7 @@ func (s *RoutingService) RouteByAddress(req AddressRouteRequest) (AddressRouteRe
 	// Step 4: Build graph.Network from the Overpass response.
 	// MapOpts.AssumeBidirectional controls how untagged ways are treated.
 	// Ways with explicit oneway tags are always respected regardless of this option.
+	reportStatus("Building the road network…")
 	network, _, err := mapping.BuildNetwork(overpassResponse, req.MapOpts)
 	if err != nil {
 		return AddressRouteResult{}, fmt.Errorf("build network: %w", err)
@@ -95,6 +108,7 @@ func (s *RoutingService) RouteByAddress(req AddressRouteRequest) (AddressRouteRe
 	}
 
 	// Step 6: Run the routing algorithm.
+	reportStatus("Calculating the route…")
 	routeResult, err := s.router.Route(network, startNodeID, goalNodeID)
 	if err != nil {
 		return AddressRouteResult{}, fmt.Errorf("route: %w", err)
@@ -127,9 +141,9 @@ func (s *RoutingService) RouteByAddress(req AddressRouteRequest) (AddressRouteRe
 // overrideBaseURL is provided (used by tests), or Geocode when empty
 // (production path). This avoids leaking test-only parameters into the
 // production Geocode signature.
-func geocodeWithOptionalOverride(address, overrideBaseURL string) (geo.Coord, error) {
+func geocodeWithOptionalOverride(ctx context.Context, address, overrideBaseURL string) (geo.Coord, error) {
 	if overrideBaseURL != "" {
-		return geo.GeocodeWithBaseURL(address, overrideBaseURL)
+		return geo.GeocodeWithBaseURL(ctx, address, overrideBaseURL)
 	}
-	return geo.Geocode(address)
+	return geo.Geocode(ctx, address)
 }

@@ -1,8 +1,8 @@
 /*
 Tests for: mapping/road_mapper.go — implied one-way roads.
 Coverage intent:
-  - junction=roundabout, junction=circular and highway=motorway are one-way
-    in OSM even without a oneway tag, so only the forward edge is added
+  - junction=roundabout, junction=circular, highway=motorway and
+    highway=motorway_link are treated as one-way even without a oneway tag, so only the forward edge is added
     even when AssumeBidirectional=true.
   - An explicit oneway tag on such a way still wins (oneway=no keeps both
     directions; oneway=-1 keeps only the backward edge).
@@ -58,6 +58,7 @@ func TestBuildNetwork_ImpliedOneWayRoads_HaveOnlyForwardEdge(t *testing.T) {
 		"roundabout":      {"highway": "primary", "junction": "roundabout"},
 		"circular":        {"highway": "residential", "junction": "circular"},
 		"motorway":        {"highway": "motorway"},
+		"motorway_link":   {"highway": "motorway_link"},
 		"motorway+oneway": {"highway": "motorway", "oneway": "yes"},
 	}
 	for name, tags := range cases {

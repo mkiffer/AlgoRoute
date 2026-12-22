@@ -19,6 +19,7 @@
     "vitest": "^4.0.18"
   },
   "dependencies": {
-    "leaflet": "^1.9.4"
+    "leaflet": "^1.9.4",
+    "mediabunny": "^1.66.8"
   }
 }

@@ -1,6 +1,7 @@
 package overpass
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -54,20 +55,12 @@ func BuildOverpassQuery(bbox geo.BBox) string {
 	)
 }
 
-// FetchFromAPI queries the live Overpass API for all driveable road ways within
-// bbox and returns a parsed Response ready for mapping.BuildNetwork.
-func FetchFromAPI(bbox geo.BBox) (Response, error) {
-	return FetchFromAPIWithBaseURL(bbox, overpassAPIURL)
-}
-
-// FetchFromAPIWithBaseURL is the testable core of FetchFromAPI. It accepts a
-// base URL so unit tests can point it at an httptest server. Production code
-// calls FetchFromAPI, which passes overpassAPIURL.
-func FetchFromAPIWithBaseURL(bbox geo.BBox, baseURL string) (Response, error) {
+// fetchOnce makes a single request with no retries (see FetchWithRetry).
+func fetchOnce(ctx context.Context, client *http.Client, bbox geo.BBox, baseURL string) (Response, error) {
 	query := BuildOverpassQuery(bbox)
 
 	form := url.Values{"data": {query}}
-	req, err := http.NewRequest(http.MethodPost, baseURL, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return Response{}, fmt.Errorf("build overpass request: %w", err)
 	}
@@ -76,14 +69,14 @@ func FetchFromAPIWithBaseURL(bbox geo.BBox, baseURL string) (Response, error) {
 	// identifies the application with the shared AlgoRoute User-Agent.
 	req.Header.Set("User-Agent", geo.UserAgent)
 
-	resp, err := overpassHTTPClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return Response{}, fmt.Errorf("overpass HTTP request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return Response{}, fmt.Errorf("overpass API returned status %d", resp.StatusCode)
+		return Response{}, &StatusError{StatusCode: resp.StatusCode}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
@@ -99,7 +92,12 @@ func FetchFromAPIWithBaseURL(bbox geo.BBox, baseURL string) (Response, error) {
 
 	var response Response
 	if err := json.Unmarshal(body, &response); err != nil {
-		return Response{}, fmt.Errorf("unmarshal overpass response: %w", err)
+		return Response{}, &MalformedResponseError{cause: err}
+	}
+	// A failed query still answers 200 OK and may include some of the roads.
+	// Using them would give wrong routes, so the whole response is rejected.
+	if strings.Contains(response.Remark, runtimeErrorMarker) {
+		return Response{}, &RuntimeError{Remark: response.Remark}
 	}
 
 	// Populate the derived slices and map that the mapping layer depends on.

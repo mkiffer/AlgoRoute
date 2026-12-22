@@ -23,9 +23,12 @@
 | Frontend map module (`map.ts`) | Complete | Click markers, radius circle, `onMapClick`/`offMapClick`, `clearRouteOverlays` vs `clearAll` split |
 | Frontend geo module (`geo.ts`) | Complete | `haversineMeters` mirrors Go backend; used for client-side distance validation |
 | Click-to-place routing (`main.ts`) | Complete | 2-click state machine, drag-to-reroute, 3rd-click reset, typed-input clears click state |
-| Frontend (`frontend/`) | Complete | 54 TypeScript tests — api (8), config (16), map (12), autocomplete (8), ui (10) |
+| Overpass retry (`api/overpass/retry.go`) | Complete | Retries 429/502/503/504, and busy errors sent as 200 OK, after 2, 4 and 8 s; timeouts are not retried |
+| Live route progress (`server/stream.go`, `liveStatus.ts`) | Complete | `POST /api/route` streams NDJSON events when asked via `Accept` |
+| Video export (`frontend/src/export/`) | Complete | 1080x1920 H.264 MP4 of 10, 15 or 30 s; encoder interface left open for GIF |
+| Frontend (`frontend/`) | Complete | 137 TypeScript tests |
 
-**Total: 71 Go + 54 TypeScript = 125 tests passing** (`go test ./...` from `backend/`; `npm test` from `frontend/`)
+**Total: 131 Go + 137 TypeScript = 268 tests passing** (`go test ./...` from `backend/`; `npm test` from `frontend/`)
 
 ## Known Issues
 
@@ -33,6 +36,9 @@
 - **No rate limiting** — autocomplete fires on every keystroke (debounced), but the backend has no per-IP throttling.
 - **No input length validation** — addresses are forwarded to Nominatim without length or character checks.
 - **Unvalidated bbox coordinates** — `BBoxFromCoords` does not enforce ±90° / ±180° bounds.
+
+### External Services
+- **CARTO map styles need an API key** — Dark, Voyager and Minimal are watermarked; Standard is the default until they are replaced.
 
 ### Error Handling
 - **Silent suggestion failures** — `geo/suggest.go` skips unparseable lat/lon with `continue` and no logging, making failures invisible.

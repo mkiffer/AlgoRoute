@@ -4,6 +4,13 @@
 
 import type { Coord } from './types';
 
+// wrapLongitude converts any longitude to the equivalent within ±180°. Leaflet
+// reports values outside that range on repeated copies of the world.
+export function wrapLongitude(longitude: number): number {
+  if (longitude >= -180 && longitude <= 180) return longitude;
+  return ((longitude + 180) % 360 + 360) % 360 - 180;
+}
+
 // haversineMeters returns the great-circle distance between two coordinates
 // in metres. Mirrors geo.DistanceMeters in the Go backend so that the
 // frontend radius check uses the same formula as the backend bbox guard.

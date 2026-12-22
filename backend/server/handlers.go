@@ -1,12 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 
+	"algoroute/api/overpass"
 	"algoroute/geo"
 	"algoroute/mapping"
 	"algoroute/services"
@@ -95,14 +99,72 @@ func (s *Server) handleRoute(w http.ResponseWriter, r *http.Request) {
 		GeocoderBaseURL:     s.opts.GeocoderBaseURL,
 		DestGeocoderBaseURL: s.opts.DestGeocoderBaseURL,
 		OverpassBaseURL:     s.opts.OverpassBaseURL,
+		OverpassRetryDelays: s.opts.OverpassRetryDelays,
+		Context:             r.Context(),
 	}
 
-	result, err := routingService.RouteByAddress(addressRequest)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: err.Error()})
+	if wantsStream(r) {
+		streamRoute(newRouteEventStream(w), routingService, addressRequest)
 		return
 	}
 
+	result, err := routingService.RouteByAddress(addressRequest)
+	if errors.Is(err, context.Canceled) {
+		return // the client has gone, so there is nobody to tell
+	}
+	if err != nil {
+		log.Printf("route request failed: %v", describeCause(err))
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: userMessage(err)})
+		return
+	}
+	writeJSON(w, http.StatusOK, newRouteResponse(result))
+}
+
+// streamRoute finds a route while reporting each step to the browser.
+func streamRoute(stream *routeEventStream, routingService *services.RoutingService, req services.AddressRouteRequest) {
+	// panicRecoveryMiddleware can only answer with plain text, which would
+	// corrupt a stream that has already started, so panics are handled here.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("panic recovered in route stream: %v\n%s", recovered, debug.Stack())
+			stream.send(routeEvent{Type: "error", Message: "Something went wrong on the server. Try again."})
+		}
+	}()
+
+	req.OnStatus = stream.sendStatus
+	result, err := routingService.RouteByAddress(req)
+	if errors.Is(err, context.Canceled) {
+		return // the browser has gone, so there is nobody to tell
+	}
+	if err != nil {
+		log.Printf("route request failed: %v", describeCause(err))
+		// The 200 status has already been sent, so failure is an event instead.
+		stream.send(routeEvent{Type: "error", Message: userMessage(err)})
+		return
+	}
+	response := newRouteResponse(result)
+	stream.send(routeEvent{Type: "result", Route: &response})
+}
+
+// userMessage drops the internal wrapping from errors written for users.
+func userMessage(err error) string {
+	var unavailable *overpass.UnavailableError
+	if errors.As(err, &unavailable) {
+		return unavailable.Error()
+	}
+	return err.Error()
+}
+
+// describeCause returns the technical reason that userMessage hides.
+func describeCause(err error) error {
+	var unavailable *overpass.UnavailableError
+	if errors.As(err, &unavailable) {
+		return unavailable.Unwrap()
+	}
+	return err
+}
+
+func newRouteResponse(result services.AddressRouteResult) routeResponse {
 	pathNodes := make([]pathNode, len(result.Path))
 	for i, node := range result.Path {
 		pathNodes[i] = pathNode{
@@ -117,7 +179,7 @@ func (s *Server) handleRoute(w http.ResponseWriter, r *http.Request) {
 		visitedNodes[i] = coordJSON{Lat: node.Coord.Lat, Lon: node.Coord.Lon}
 	}
 
-	writeJSON(w, http.StatusOK, routeResponse{
+	return routeResponse{
 		Algorithm:      result.Algorithm,
 		DistanceMeters: result.DistanceMeters,
 		Path:           pathNodes,
@@ -127,7 +189,7 @@ func (s *Server) handleRoute(w http.ResponseWriter, r *http.Request) {
 			Lat: result.DestinationCoord.Lat,
 			Lon: result.DestinationCoord.Lon,
 		},
-	})
+	}
 }
 
 // handleSuggest handles GET /api/suggest?q=<query> and returns up to 5

@@ -254,3 +254,76 @@ body {
     border-radius: 12px 12px 0 0;
   }
 }
+
+/* ── Video export ── */
+#export-button,
+#export-start-button,
+#export-cancel-button {
+  width: 100%;
+  padding: 8px;
+  color: #fff;
+  background: #3b82f6;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+#export-button { display: none; /* shown only after a route is drawn */ }
+
+#export-button:hover,
+#export-start-button:hover { background: #2563eb; }
+
+#export-start-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+#export-cancel-button { background: #52525b; }
+#export-cancel-button:hover { background: #3f3f46; }
+
+#export-dialog {
+  margin: auto;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  padding: 20px;
+  background: #18181b;
+  color: #f4f4f5;
+  border: 1px solid #3f3f46;
+  border-radius: 12px;
+}
+
+#export-dialog[open] { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+#export-dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+
+#export-preview {
+  height: min(70vh, 640px);
+  aspect-ratio: 9 / 16;
+  background: #09090b;
+  border-radius: 8px;
+}
+
+#export-options { display: flex; flex-direction: column; gap: 12px; width: 260px; }
+#export-title { font-size: 1.05rem; font-weight: 600; }
+
+#export-options label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #a1a1aa;
+}
+
+#export-options input,
+#export-options select {
+  padding: 8px 10px;
+  background: #27272a;
+  color: #f4f4f5;
+  border: 1px solid #3f3f46;
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+
+.export-note,
+#export-status { font-size: 0.78rem; line-height: 1.4; color: #a1a1aa; overflow-wrap: anywhere; }
+#export-status:empty { display: none; }
+#export-progress { width: 100%; }

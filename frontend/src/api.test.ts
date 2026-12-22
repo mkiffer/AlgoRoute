@@ -63,6 +63,49 @@ describe('fetchRoute', () => {
   });
 });
 
+describe('fetchRoute live updates', () => {
+  beforeEach(() => { vi.stubGlobal('fetch', vi.fn()); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const REQUEST = { origin: 'A', destination: 'B', algorithm: 'dijkstra' as const };
+
+  function streamInChunks(...chunks: string[]): Response {
+    const body = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+        controller.close();
+      },
+    });
+    return new Response(body, { headers: { 'Content-Type': 'application/x-ndjson' } });
+  }
+
+  // Network chunks do not line up with messages, so lines arrive split.
+  it('reports each status and returns the route', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(streamInChunks(
+      '{"type":"status","message":"Finding"}\n{"type":"sta',
+      'tus","message":"Downloading"}\n{"type":"result","route":{"algorithm":"dijkstra"}}\n',
+    ));
+    const onStatus = vi.fn();
+
+    const route = await fetchRoute(REQUEST, { onStatus });
+
+    expect(onStatus.mock.calls.flat()).toEqual(['Finding', 'Downloading']);
+    expect(route.algorithm).toBe('dijkstra');
+  });
+
+  it('throws the streamed error message', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(streamInChunks('{"type":"error","message":"Service is busy."}\n'));
+
+    await expect(fetchRoute(REQUEST)).rejects.toThrow('Service is busy.');
+  });
+
+  it('reports a connection that ends without a route', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(streamInChunks('{"type":"status","message":"Finding"}\n'));
+
+    await expect(fetchRoute(REQUEST)).rejects.toThrow('connection to the server was lost');
+  });
+});
+
 // ---------------------------------------------------------------------------
 // fetchSuggestions
 // ---------------------------------------------------------------------------
