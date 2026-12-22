@@ -35,9 +35,13 @@ export async function exportVideo(options: ExportVideoOptions): Promise<Blob> {
       await yieldToBrowser();
     }
     signal.throwIfAborted();
-    return await encoder.finish();
+    const video = await encoder.finish();
+    // Finishing flushes the encoder, which leaves time to press Cancel.
+    signal.throwIfAborted();
+    return video;
   } catch (error) {
-    await encoder.cancel();
+    // A failure to release the encoder must not hide why the export stopped.
+    await encoder.cancel().catch(() => {});
     throw error;
   }
 }

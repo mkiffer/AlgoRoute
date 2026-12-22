@@ -54,4 +54,24 @@ describe('exportVideo', () => {
 
     expect(options.encoder.cancel).toHaveBeenCalledOnce();
   });
+
+  it('reports the original cause even when releasing the encoder also fails', async () => {
+    const options = setup();
+    options.encoder.addFrame.mockRejectedValue(new Error('encoder crashed'));
+    options.encoder.cancel.mockRejectedValue(new Error('already closed'));
+
+    await expect(exportVideo(options)).rejects.toThrow('encoder crashed');
+  });
+
+  // Finishing flushes the encoder, which can take long enough to press Cancel.
+  it('returns no file when cancelled while the encoder is finishing', async () => {
+    const abortController = new AbortController();
+    const options = { ...setup(), signal: abortController.signal };
+    options.encoder.finish.mockImplementation(async () => {
+      abortController.abort();
+      return new Blob(['video']);
+    });
+
+    await expect(exportVideo(options)).rejects.toMatchObject({ name: 'AbortError' });
+  });
 });

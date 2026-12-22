@@ -79,14 +79,18 @@ export class ExportDialog {
     this.cancelButton.addEventListener('click', () => this.cancelExportOrClose());
     this.lengthSelect.addEventListener('change', () => this.startPreview());
     // 'close' also fires for the Escape key, so clean-up lives here.
-    this.dialog.addEventListener('close', () => this.endSession());
+    // It arrives with the next painted frame, by which time the dialog may have
+    // been reopened; open() has then already ended the old session.
+    this.dialog.addEventListener('close', () => {
+      if (!this.dialog.open) this.endSession();
+    });
   }
 
   async open(request: ExportRequest): Promise<void> {
+    this.endSession();
     this.request = request;
     this.originLabel.value      = suggestPlaceLabel(request.originAddress);
     this.destinationLabel.value = suggestPlaceLabel(request.destinationAddress);
-    this.startButton.disabled   = true;
     this.canvas.getContext?.('2d')?.clearRect(0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
     this.showStatus('Loading map…');
     this.dialog.showModal();
@@ -136,10 +140,11 @@ export class ExportDialog {
       outcome = runningExport.signal.aborted ? 'Export cancelled.' : `Export failed: ${messageOf(error)}`;
     }
 
+    // The dialog was closed during this export and may already be showing, or
+    // exporting, another route. endSession has reset the controls.
+    if (this.runningExport !== runningExport) return;
     this.runningExport = null;
     this.setExporting(false);
-    // Skip the result if the dialog now belongs to a different route.
-    if (this.request !== request) return;
     this.showStatus(outcome);
     this.startPreview();
   }
@@ -151,6 +156,9 @@ export class ExportDialog {
 
   private endSession(): void {
     this.runningExport?.abort();
+    this.runningExport = null;
+    this.setExporting(false);
+    this.startButton.disabled = true;
     this.stopPreview();
     this.request  = null;
     this.renderer = null;

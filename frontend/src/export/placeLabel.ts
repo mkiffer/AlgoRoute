@@ -15,11 +15,13 @@ const STREET_PATTERN = new RegExp(
 );
 
 // suggestPlaceLabel returns the segment after the street, normally the suburb.
+// A number there is a house or unit, meaning the "street" was really a named
+// building ("Rose Court, 12, The Strand"), so what follows may be the street.
 export function suggestPlaceLabel(address: string): string {
   const segments = address.split(',').map(segment => segment.trim());
   const streetIndex = segments.findLastIndex(segment => STREET_PATTERN.test(segment));
   if (streetIndex === -1) return '';
 
-  const containsNoDigits = (segment: string) => segment !== '' && !/\d/.test(segment);
-  return segments.slice(streetIndex + 1).find(containsNoDigits) ?? '';
+  const segmentAfterStreet = segments.slice(streetIndex + 1).find(segment => segment !== '') ?? '';
+  return /\d/.test(segmentAfterStreet) ? '' : segmentAfterStreet;
 }

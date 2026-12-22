@@ -23,12 +23,12 @@
 | Frontend map module (`map.ts`) | Complete | Click markers, radius circle, `onMapClick`/`offMapClick`, `clearRouteOverlays` vs `clearAll` split |
 | Frontend geo module (`geo.ts`) | Complete | `haversineMeters` mirrors Go backend; used for client-side distance validation |
 | Click-to-place routing (`main.ts`) | Complete | 2-click state machine, drag-to-reroute, 3rd-click reset, typed-input clears click state |
-| Overpass retry (`api/overpass/retry.go`) | Complete | Retries 429/502/503/504 after 2, 4 and 8 s; timeouts are not retried |
+| Overpass retry (`api/overpass/retry.go`) | Complete | Retries 429/502/503/504, and busy errors sent as 200 OK, after 2, 4 and 8 s; timeouts are not retried |
 | Live route progress (`server/stream.go`, `liveStatus.ts`) | Complete | `POST /api/route` streams NDJSON events when asked via `Accept` |
 | Video export (`frontend/src/export/`) | Complete | 1080x1920 H.264 MP4 of 10, 15 or 30 s; encoder interface left open for GIF |
-| Frontend (`frontend/`) | Complete | 129 TypeScript tests |
+| Frontend (`frontend/`) | Complete | 137 TypeScript tests |
 
-**Total: 125 Go + 129 TypeScript = 254 tests passing** (`go test ./...` from `backend/`; `npm test` from `frontend/`)
+**Total: 131 Go + 137 TypeScript = 268 tests passing** (`go test ./...` from `backend/`; `npm test` from `frontend/`)
 
 ## Known Issues
 

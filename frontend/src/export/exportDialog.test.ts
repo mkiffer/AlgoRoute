@@ -111,4 +111,70 @@ describe('ExportDialog', () => {
 
     expect(startButton().disabled, 'a closed dialog must not become ready').toBe(true);
   });
+
+  describe('when closed during an export and reopened for another route', () => {
+    const OTHER_REQUEST = { ...REQUEST, originAddress: '1 High St, Kew' };
+
+    // The old export stays suspended until its frame is encoded, as it would
+    // in a browser whose encoder is busy.
+    async function closeDuringExport(overrides: Partial<ExportDialogServices> = {}) {
+      let finishOldFrame!: () => void;
+      const oldEncoder = {
+        fileExtension: 'mp4',
+        addFrame: vi.fn(() => new Promise<void>(resolve => { finishOldFrame = resolve; })),
+        finish:   vi.fn(),
+        cancel:   vi.fn().mockResolvedValue(undefined),
+      };
+      const newEncoder = { ...oldEncoder, addFrame: vi.fn(), finish: vi.fn().mockResolvedValue(new Blob(['video'])) };
+      const createEncoder = vi.fn().mockResolvedValue(newEncoder).mockResolvedValueOnce(oldEncoder);
+      const { dialog, services } = setup({ createEncoder, ...overrides });
+      await dialog.open(REQUEST);
+      startButton().click();
+      await vi.waitFor(() => expect(oldEncoder.addFrame).toHaveBeenCalled());
+      element<HTMLDialogElement>('export-dialog').close();
+
+      const endOldExport = async () => {
+        finishOldFrame();
+        await vi.waitFor(() => expect(oldEncoder.cancel).toHaveBeenCalled());
+        await new Promise(resolve => setTimeout(resolve));
+      };
+      return { dialog, services, endOldExport };
+    }
+
+    it('keeps Export disabled in an unsupported browser after the old export ends', async () => {
+      const isSupported = vi.fn().mockResolvedValue(false).mockResolvedValueOnce(true);
+      const { dialog, endOldExport } = await closeDuringExport({ isSupported });
+      await dialog.open(OTHER_REQUEST);
+
+      await endOldExport();
+
+      expect(startButton().disabled).toBe(true);
+    });
+
+    it('can export the new route before the old export has ended', async () => {
+      const { dialog, services } = await closeDuringExport();
+      await dialog.open(OTHER_REQUEST);
+
+      expect(element('export-cancel-button').textContent, 'nothing is exporting now').toBe('Close');
+      startButton().click();
+
+      await vi.waitFor(() => expect(services.downloadFile).toHaveBeenCalledOnce());
+    });
+
+    // Browsers send 'close' with the next painted frame, which can come after
+    // the dialog has been reopened when the page is busy encoding.
+    it('is not affected by a close event that arrives after reopening', async () => {
+      const dialogElement = element<HTMLDialogElement>('export-dialog');
+      dialogElement.close = () => { dialogElement.open = false; };
+      const { dialog, services } = await closeDuringExport();
+      const reopening = dialog.open(OTHER_REQUEST);
+      dialogElement.dispatchEvent(new Event('close'));
+      await reopening;
+
+      expect(element('export-cancel-button').textContent).toBe('Close');
+      startButton().click();
+
+      await vi.waitFor(() => expect(services.downloadFile).toHaveBeenCalledOnce());
+    });
+  });
 });

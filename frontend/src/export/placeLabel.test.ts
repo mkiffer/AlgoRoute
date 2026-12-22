@@ -19,6 +19,7 @@ describe('suggestPlaceLabel', () => {
     ['coordinates', '-37.88500, 145.00000'],
     ['an address without commas', '12 Chapel Street South Yarra'],
     ['a place with no street to anchor on', 'Smith Residence, Kew'],
+    ['a named building before an unrecognised street', 'Rose Court, 12, The Strand, Williamstown'],
     ['only a unit after the street', '10 Smith St, Unit 5'],
     ['empty text', ''],
   ])('stays blank for %s', (_name, address) => {

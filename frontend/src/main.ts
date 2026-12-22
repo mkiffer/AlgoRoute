@@ -51,7 +51,8 @@ setupAutocomplete(
 // Event wiring
 // ---------------------------------------------------------------------------
 
-document.getElementById('find-route-button')!.addEventListener('click', findRoute);
+const findRouteButton = document.getElementById('find-route-button') as HTMLButtonElement;
+findRouteButton.addEventListener('click', findRoute);
 document.getElementById('skip-button')!.addEventListener('click', () => animCtrl.skip());
 document.getElementById('toggle-visited-button')!.addEventListener('click', toggleVisitedNodes);
 document.getElementById('export-button')!.addEventListener('click', openExportDialog);
@@ -182,7 +183,10 @@ function handleAddressTyped(): void {
 
 // resetClickMode clears all click state and overlays for a full fresh start.
 function resetClickMode(): void {
+  cancelPendingRouteRequest();
   mapCtrl.clearAll();
+  lastRoute = null;
+  ui.showToggleVisitedButton(false, false);
   ui.showExportButton(false);
   originInput.value      = '';
   destinationInput.value = '';
@@ -195,11 +199,18 @@ function resetClickMode(): void {
 // Route request
 // ---------------------------------------------------------------------------
 
+// cancelPendingRouteRequest stops the updates and retries of an unfinished
+// request. The request leaves the button alone once cancelled, because a newer
+// request may own it by then, so the button is re-enabled here.
+function cancelPendingRouteRequest(): void {
+  pendingRouteRequest.abort();
+  findRouteButton.disabled = false;
+}
+
 async function findRoute(): Promise<void> {
   const originAddress      = originInput.value.trim();
   const destinationAddress = destinationInput.value.trim();
   const algorithm          = (document.getElementById('algorithm-select')  as HTMLSelectElement).value;
-  const button             = document.getElementById('find-route-button') as HTMLButtonElement;
 
   if (!originAddress || !destinationAddress) {
     ui.showStatus('Please enter both an origin and a destination.', /*isError=*/true);
@@ -207,7 +218,7 @@ async function findRoute(): Promise<void> {
   }
 
   // A newer request replaces the old one, whose updates and retries must stop.
-  pendingRouteRequest.abort();
+  cancelPendingRouteRequest();
   const routeRequest = new AbortController();
   pendingRouteRequest = routeRequest;
 
@@ -223,7 +234,7 @@ async function findRoute(): Promise<void> {
   ui.showToggleVisitedButton(false, false);
   ui.showExportButton(false);
 
-  button.disabled = true;
+  findRouteButton.disabled = true;
   const liveStatus = new LiveStatus(message => {
     if (!routeRequest.signal.aborted) ui.showStatus(message);
   });
@@ -254,7 +265,7 @@ async function findRoute(): Promise<void> {
     ui.showStatus('Error: ' + message, /*isError=*/true);
   } finally {
     liveStatus.stop();
-    if (!routeRequest.signal.aborted) button.disabled = false;
+    if (!routeRequest.signal.aborted) findRouteButton.disabled = false;
   }
 }
 
