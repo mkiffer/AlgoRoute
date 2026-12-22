@@ -113,16 +113,18 @@ func BuildNetwork(response overpass.Response, options BuildOptions) (*graph.Netw
 
 // effectiveOnewayTag returns the way's oneway tag, or "yes" when the tag is
 // absent but OSM implies one-way travel: roundabouts (junction=roundabout or
-// junction=circular) and motorways (highway=motorway). Without this, an
-// untagged roundabout would get a backward edge under AssumeBidirectional and
-// routes could go the wrong way around it. An explicit oneway tag always wins.
+// junction=circular) and motorways, including their ramps (highway=motorway or
+// highway=motorway_link). Without this, an untagged roundabout would get a
+// backward edge under AssumeBidirectional and routes could go the wrong way
+// around it. An explicit oneway tag always wins.
 func effectiveOnewayTag(way overpass.Element) string {
 	if onewayTag, tagged := way.Tag("oneway"); tagged {
 		return onewayTag
 	}
 	junction, _ := way.Tag("junction")
 	highway, _ := way.Tag("highway")
-	if junction == "roundabout" || junction == "circular" || highway == "motorway" {
+	if junction == "roundabout" || junction == "circular" ||
+		highway == "motorway" || highway == "motorway_link" {
 		return "yes"
 	}
 	return ""
