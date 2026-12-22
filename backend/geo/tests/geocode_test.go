@@ -7,6 +7,7 @@ Not covered here: network timeouts (require test infrastructure beyond stdlib ht
 package geo_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -58,7 +59,7 @@ func TestGeocode_ParsesLatLonFromNominatimResponse(t *testing.T) {
 	defer server.Close()
 
 	// Act
-	coord, err := geo.GeocodeWithBaseURL("Chapel St, South Yarra", server.URL)
+	coord, err := geo.GeocodeWithBaseURL(context.Background(), "Chapel St, South Yarra", server.URL)
 
 	// Assert
 	if err != nil {
@@ -83,7 +84,7 @@ func TestGeocode_ReturnsErrorWhenNoResults(t *testing.T) {
 	defer server.Close()
 
 	// Act
-	_, err := geo.GeocodeWithBaseURL("zzz not a real address", server.URL)
+	_, err := geo.GeocodeWithBaseURL(context.Background(), "zzz not a real address", server.URL)
 
 	// Assert
 	if err == nil {

@@ -13,6 +13,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -265,6 +266,30 @@ func TestHandleRoute_OversizedBody_Returns400WithTooLargeError(t *testing.T) {
 				"the client must know the body was rejected for size, not a JSON parse error",
 			errResp["error"],
 		)
+	}
+}
+
+func TestHandleRoute_CancelledRequest_WritesNoResponse(t *testing.T) {
+	// A browser that has gone away is not a server failure, so it must not be
+	// recorded as a 500.
+	geocoderStub := httptest.NewServer(nominatimStubHandler("-37.809", "144.959"))
+	defer geocoderStub.Close()
+	srv := server.NewWithOptions(server.Options{
+		StaticDir:           ".",
+		GeocoderBaseURL:     geocoderStub.URL,
+		DestGeocoderBaseURL: geocoderStub.URL,
+		OverpassBaseURL:     geocoderStub.URL,
+	})
+	cancelledContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequestWithContext(cancelledContext, http.MethodPost, "/api/route",
+		strings.NewReader(`{"origin":"a","destination":"b"}`))
+	recorder := httptest.NewRecorder()
+
+	srv.ServeHTTP(recorder, req)
+
+	if recorder.Code == http.StatusInternalServerError || recorder.Body.Len() != 0 {
+		t.Errorf("expected no response, got status %d with body %q", recorder.Code, recorder.Body)
 	}
 }
 

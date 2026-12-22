@@ -31,9 +31,9 @@ type AddressRouteRequest struct {
 	Algorithm   string // AlgorithmDijkstra or AlgorithmAStar
 	MapOpts     mapping.BuildOptions
 
-	// Context cancels the road data download when the caller goes away. It is
-	// a field, as in http.Request, so existing callers keep working; nil means
-	// the request cannot be cancelled.
+	// Context cancels address lookups and the road data download when the
+	// caller goes away. It is a field, as in http.Request, so existing callers
+	// keep working; nil means the request cannot be cancelled.
 	Context context.Context
 
 	// OnStatus, when set, receives a user-facing message as each step begins.

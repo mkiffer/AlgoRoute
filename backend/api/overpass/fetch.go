@@ -55,19 +55,6 @@ func BuildOverpassQuery(bbox geo.BBox) string {
 	)
 }
 
-// FetchFromAPI queries the live Overpass API for all driveable road ways within
-// bbox and returns a parsed Response ready for mapping.BuildNetwork.
-func FetchFromAPI(bbox geo.BBox) (Response, error) {
-	return FetchFromAPIWithBaseURL(bbox, overpassAPIURL)
-}
-
-// FetchFromAPIWithBaseURL is the testable core of FetchFromAPI. It accepts a
-// base URL so unit tests can point it at an httptest server. Production code
-// calls FetchFromAPI, which passes overpassAPIURL.
-func FetchFromAPIWithBaseURL(bbox geo.BBox, baseURL string) (Response, error) {
-	return fetchOnce(context.Background(), overpassHTTPClient, bbox, baseURL)
-}
-
 // fetchOnce makes a single request with no retries (see FetchWithRetry).
 func fetchOnce(ctx context.Context, client *http.Client, bbox geo.BBox, baseURL string) (Response, error) {
 	query := BuildOverpassQuery(bbox)
@@ -105,7 +92,12 @@ func fetchOnce(ctx context.Context, client *http.Client, bbox geo.BBox, baseURL 
 
 	var response Response
 	if err := json.Unmarshal(body, &response); err != nil {
-		return Response{}, fmt.Errorf("unmarshal overpass response: %w", err)
+		return Response{}, &MalformedResponseError{cause: err}
+	}
+	// A failed query still answers 200 OK and may include some of the roads.
+	// Using them would give wrong routes, so the whole response is rejected.
+	if strings.Contains(response.Remark, runtimeErrorMarker) {
+		return Response{}, &RuntimeError{Remark: response.Remark}
 	}
 
 	// Populate the derived slices and map that the mapping layer depends on.

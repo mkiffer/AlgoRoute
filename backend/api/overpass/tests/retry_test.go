@@ -146,3 +146,82 @@ func TestFetchWithRetry_StopsWaitingWhenCancelled(t *testing.T) {
 		t.Errorf("expected no retry after cancellation, got %d requests", got)
 	}
 }
+
+// mustStartServerWithBodies answers 200 OK with each body in turn, repeating
+// the last one, and counts the requests it receives.
+func mustStartServerWithBodies(t *testing.T, bodies ...string) (string, *atomic.Int32) {
+	t.Helper()
+	var requestCount atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		index := min(int(requestCount.Add(1)), len(bodies)) - 1
+		w.Write([]byte(bodies[index]))
+	}))
+	t.Cleanup(server.Close)
+	return server.URL, &requestCount
+}
+
+func TestFetchWithRetry_RetriesFailuresSentWithStatus200(t *testing.T) {
+	// Overloaded Overpass servers can answer 200 OK with an HTML error page, or
+	// with JSON whose "remark" says the dispatcher turned the query away.
+	const roads = `{"elements":[{"type":"node","id":1}]}`
+	failures := map[string]string{
+		"HTML error page": `<html><body>Error: the server is probably too busy</body></html>`,
+		"dispatcher remark": `{"elements":[],"remark":"runtime error: open64: 0 Success ` +
+			`/osm3s_osm_base Dispatcher_Client::request_read_and_idx::timeout. The server is probably too busy to handle your request."}`,
+	}
+	for name, failure := range failures {
+		t.Run(name, func(t *testing.T) {
+			url, requestCount := mustStartServerWithBodies(t, failure, roads)
+
+			response, err := overpass.FetchWithRetry(context.Background(), retryTestBBox, overpass.FetchOptions{
+				BaseURL: url, RetryDelays: shortDelays,
+			})
+
+			if err != nil {
+				t.Fatalf("expected the retry to succeed, got %v", err)
+			}
+			if len(response.Nodes) != 1 {
+				t.Errorf("expected the roads from the second response, got %d nodes", len(response.Nodes))
+			}
+			if got := requestCount.Load(); got != 2 {
+				t.Errorf("expected 1 failure and 1 retry, got %d requests", got)
+			}
+		})
+	}
+}
+
+func TestFetchWithRetry_ReportsQueryTimeoutSentWithStatus200(t *testing.T) {
+	// The elements received before the time ran out are only part of the road
+	// network, so using (and caching) them would produce wrong routes.
+	url, requestCount := mustStartServerWithBodies(t, `{"elements":[{"type":"node","id":1}],`+
+		`"remark":"runtime error: Query timed out in \"query\" at line 1 after 26 seconds."}`)
+
+	_, err := overpass.FetchWithRetry(context.Background(), retryTestBBox, overpass.FetchOptions{
+		BaseURL: url, RetryDelays: shortDelays,
+	})
+
+	var unavailable *overpass.UnavailableError
+	if !errors.As(err, &unavailable) || !strings.Contains(err.Error(), "too long") {
+		t.Errorf("expected a readable timeout message, got %v", err)
+	}
+	if got := requestCount.Load(); got != 1 {
+		t.Errorf("timeouts must not be retried, got %d requests", got)
+	}
+}
+
+func TestFetchWithRetry_ReportsOtherRuntimeErrorsWithoutRetrying(t *testing.T) {
+	// A query that needs too much memory will fail the same way every time.
+	url, requestCount := mustStartServerWithBodies(t,
+		`{"elements":[],"remark":"runtime error: Query run out of memory using about 2048 MB of RAM."}`)
+
+	_, err := overpass.FetchWithRetry(context.Background(), retryTestBBox, overpass.FetchOptions{
+		BaseURL: url, RetryDelays: shortDelays,
+	})
+
+	if err == nil || !strings.Contains(err.Error(), "out of memory") {
+		t.Errorf("expected the reason from the remark, got %v", err)
+	}
+	if got := requestCount.Load(); got != 1 {
+		t.Errorf("expected exactly 1 request, got %d", got)
+	}
+}

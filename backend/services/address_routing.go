@@ -32,14 +32,14 @@ func (s *RoutingService) RouteByAddress(req AddressRouteRequest) (AddressRouteRe
 	// Use a per-field base URL so tests can serve independent fake Nominatim
 	// responses for origin and destination without request-routing logic.
 	reportStatus("Finding the start address…")
-	originCoord, err := geocodeWithOptionalOverride(req.Origin, req.GeocoderBaseURL)
+	originCoord, err := geocodeWithOptionalOverride(ctx, req.Origin, req.GeocoderBaseURL)
 	if err != nil {
 		return AddressRouteResult{}, fmt.Errorf("geocode origin: %w", err)
 	}
 
 	// Step 1b: Geocode destination.
 	reportStatus("Finding the destination address…")
-	destinationCoord, err := geocodeWithOptionalOverride(req.Destination, req.DestGeocoderBaseURL)
+	destinationCoord, err := geocodeWithOptionalOverride(ctx, req.Destination, req.DestGeocoderBaseURL)
 	if err != nil {
 		return AddressRouteResult{}, fmt.Errorf("geocode destination: %w", err)
 	}
@@ -141,9 +141,9 @@ func (s *RoutingService) RouteByAddress(req AddressRouteRequest) (AddressRouteRe
 // overrideBaseURL is provided (used by tests), or Geocode when empty
 // (production path). This avoids leaking test-only parameters into the
 // production Geocode signature.
-func geocodeWithOptionalOverride(address, overrideBaseURL string) (geo.Coord, error) {
+func geocodeWithOptionalOverride(ctx context.Context, address, overrideBaseURL string) (geo.Coord, error) {
 	if overrideBaseURL != "" {
-		return geo.GeocodeWithBaseURL(address, overrideBaseURL)
+		return geo.GeocodeWithBaseURL(ctx, address, overrideBaseURL)
 	}
-	return geo.Geocode(address)
+	return geo.Geocode(ctx, address)
 }

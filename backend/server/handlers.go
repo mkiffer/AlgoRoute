@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 
 	"algoroute/api/overpass"
@@ -108,6 +109,9 @@ func (s *Server) handleRoute(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := routingService.RouteByAddress(addressRequest)
+	if errors.Is(err, context.Canceled) {
+		return // the client has gone, so there is nobody to tell
+	}
 	if err != nil {
 		log.Printf("route request failed: %v", describeCause(err))
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: userMessage(err)})
@@ -118,6 +122,15 @@ func (s *Server) handleRoute(w http.ResponseWriter, r *http.Request) {
 
 // streamRoute finds a route while reporting each step to the browser.
 func streamRoute(stream *routeEventStream, routingService *services.RoutingService, req services.AddressRouteRequest) {
+	// panicRecoveryMiddleware can only answer with plain text, which would
+	// corrupt a stream that has already started, so panics are handled here.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("panic recovered in route stream: %v\n%s", recovered, debug.Stack())
+			stream.send(routeEvent{Type: "error", Message: "Something went wrong on the server. Try again."})
+		}
+	}()
+
 	req.OnStatus = stream.sendStatus
 	result, err := routingService.RouteByAddress(req)
 	if errors.Is(err, context.Canceled) {

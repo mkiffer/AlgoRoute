@@ -8,6 +8,7 @@ non-deterministic in CI environments).
 package overpass_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -71,7 +72,7 @@ func TestBuildOverpassQuery_RequestsJSONOutput(t *testing.T) {
 	}
 }
 
-func TestFetchFromAPIWithBaseURL_RejectsOversizedResponse(t *testing.T) {
+func TestFetchWithRetry_RejectsOversizedResponse(t *testing.T) {
 	// A response larger than the safety limit must be rejected to prevent
 	// out-of-memory crashes. Without this guard, a large bounding box
 	// (e.g. Melbourne → Geelong) can return 100+ MB of JSON, exhausting
@@ -86,20 +87,20 @@ func TestFetchFromAPIWithBaseURL_RejectsOversizedResponse(t *testing.T) {
 
 	bbox := geo.BBox{MinLat: -37.85, MinLon: 144.95, MaxLat: -37.80, MaxLon: 145.00}
 
-	_, err := overpass.FetchFromAPIWithBaseURL(bbox, server.URL)
+	_, err := overpass.FetchWithRetry(context.Background(), bbox, overpass.FetchOptions{BaseURL: server.URL})
 
 	if err == nil {
-		t.Fatal("FetchFromAPIWithBaseURL: expected error for oversized response, got nil")
+		t.Fatal("FetchWithRetry: expected error for oversized response, got nil")
 	}
 	if !strings.Contains(err.Error(), "too large") {
 		t.Errorf(
-			"FetchFromAPIWithBaseURL: error should mention 'too large', got: %v",
+			"FetchWithRetry: error should mention 'too large', got: %v",
 			err,
 		)
 	}
 }
 
-func TestFetchFromAPIWithBaseURL_PopulatesWaysNodesAndNodeByID(t *testing.T) {
+func TestFetchWithRetry_PopulatesWaysNodesAndNodeByID(t *testing.T) {
 	// Verifies that the derived fields (Ways, Nodes, NodeByID) are populated
 	// after fetching, mirroring the behaviour of LoadNetworkFromJSON. Without
 	// these fields the mapping layer cannot build a graph.
@@ -130,26 +131,26 @@ func TestFetchFromAPIWithBaseURL_PopulatesWaysNodesAndNodeByID(t *testing.T) {
 
 	bbox := geo.BBox{MinLat: -37.85, MinLon: 144.95, MaxLat: -37.80, MaxLon: 145.00}
 
-	response, err := overpass.FetchFromAPIWithBaseURL(bbox, server.URL)
+	response, err := overpass.FetchWithRetry(context.Background(), bbox, overpass.FetchOptions{BaseURL: server.URL})
 
 	if err != nil {
-		t.Fatalf("FetchFromAPIWithBaseURL: unexpected error: %v", err)
+		t.Fatalf("FetchWithRetry: unexpected error: %v", err)
 	}
 	if len(response.Ways) != 1 {
-		t.Errorf("FetchFromAPIWithBaseURL: Ways count got %d, want 1", len(response.Ways))
+		t.Errorf("FetchWithRetry: Ways count got %d, want 1", len(response.Ways))
 	}
 	if len(response.Nodes) != 1 {
-		t.Errorf("FetchFromAPIWithBaseURL: Nodes count got %d, want 1", len(response.Nodes))
+		t.Errorf("FetchWithRetry: Nodes count got %d, want 1", len(response.Nodes))
 	}
 	if _, ok := response.NodeByID[1001]; !ok {
 		t.Errorf(
-			"FetchFromAPIWithBaseURL: NodeByID missing entry for node 1001 — " +
+			"FetchWithRetry: NodeByID missing entry for node 1001 — " +
 				"mapping layer requires NodeByID for coordinate lookups",
 		)
 	}
 }
 
-func TestFetchFromAPIWithBaseURL_SendsAlgoRouteUserAgent(t *testing.T) {
+func TestFetchWithRetry_SendsAlgoRouteUserAgent(t *testing.T) {
 	// The Overpass API rejects requests that carry Go's default User-Agent
 	// ("Go-http-client/1.1") with HTTP 406, which breaks every route lookup.
 	// Each request must identify the application with the shared AlgoRoute
@@ -164,13 +165,13 @@ func TestFetchFromAPIWithBaseURL_SendsAlgoRouteUserAgent(t *testing.T) {
 
 	bbox := geo.BBox{MinLat: -37.85, MinLon: 144.95, MaxLat: -37.80, MaxLon: 145.00}
 
-	if _, err := overpass.FetchFromAPIWithBaseURL(bbox, server.URL); err != nil {
-		t.Fatalf("FetchFromAPIWithBaseURL: unexpected error: %v", err)
+	if _, err := overpass.FetchWithRetry(context.Background(), bbox, overpass.FetchOptions{BaseURL: server.URL}); err != nil {
+		t.Fatalf("FetchWithRetry: unexpected error: %v", err)
 	}
 
 	if receivedUserAgent != geo.UserAgent {
 		t.Errorf(
-			"FetchFromAPIWithBaseURL: User-Agent header = %q, want %q",
+			"FetchWithRetry: User-Agent header = %q, want %q",
 			receivedUserAgent, geo.UserAgent,
 		)
 	}

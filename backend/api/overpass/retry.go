@@ -7,6 +7,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"algoroute/geo"
@@ -41,6 +42,30 @@ type StatusError struct{ StatusCode int }
 func (e *StatusError) Error() string {
 	return fmt.Sprintf("overpass API returned status %d", e.StatusCode)
 }
+
+// Overpass describes failures inside a 200 OK response only as free text, so
+// these fragments of its messages are the only way to tell them apart.
+const (
+	runtimeErrorMarker = "runtime error"
+	queryTimeoutMarker = "timed out"
+	// The dispatcher turns queries away when all slots are taken.
+	dispatcherMarker = "Dispatcher_Client"
+)
+
+// RuntimeError reports a query that failed after Overpass sent 200 OK.
+type RuntimeError struct{ Remark string }
+
+func (e *RuntimeError) Error() string {
+	return "overpass could not complete the query: " + e.Remark
+}
+
+// MalformedResponseError reports a 200 OK response that is not valid JSON.
+type MalformedResponseError struct{ cause error }
+
+func (e *MalformedResponseError) Error() string {
+	return fmt.Sprintf("unmarshal overpass response: %v", e.cause)
+}
+func (e *MalformedResponseError) Unwrap() error { return e.cause }
 
 // UnavailableError means Overpass could not serve the request for now. Its
 // message is written for users; Unwrap gives the technical cause for logs.
@@ -112,6 +137,15 @@ func waitWithCountdown(ctx context.Context, delay time.Duration, retryLabel stri
 }
 
 func isBusy(err error) bool {
+	// Overloaded servers send an HTML error page in place of the JSON.
+	var malformedResponse *MalformedResponseError
+	if errors.As(err, &malformedResponse) {
+		return true
+	}
+	var runtimeError *RuntimeError
+	if errors.As(err, &runtimeError) {
+		return strings.Contains(runtimeError.Remark, dispatcherMarker)
+	}
 	var statusError *StatusError
 	if !errors.As(err, &statusError) {
 		return false
@@ -125,6 +159,10 @@ func isBusy(err error) bool {
 }
 
 func isTimeout(err error) bool {
+	var runtimeError *RuntimeError
+	if errors.As(err, &runtimeError) {
+		return strings.Contains(runtimeError.Remark, queryTimeoutMarker)
+	}
 	var networkError net.Error
 	return errors.As(err, &networkError) && networkError.Timeout()
 }
